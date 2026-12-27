@@ -41,7 +41,9 @@
   let focusTimerRemaining = 0;
   let ambientNodes = null;
   let recognition = null;
+  let isRecognizing = false;
   let voiceListening = false;
+  let suppressVoiceUntil = 0;
   let voiceDebounceTimer = null;
   let lastHandledCmd = { text: '', ts: 0 };
   let agentHistory = [];
@@ -274,9 +276,11 @@
     if (kind !== 'success' && isQuietHours()) return;
 
     const now = audioCtx.currentTime;
-    const notes = kind === 'success'
-      ? [523.25, 659.25, 783.99] // C5, E5, G5 (dopamine chime)
-      : [440, 554.37, 659.25];   // A4, C#5, E5 (warm gentle chime)
+    const notes = kind === 'celebrate'
+      ? [523.25, 659.25, 783.99, 1046.5] // C5, E5, G5, C6 festive fanfare
+      : kind === 'success'
+        ? [523.25, 659.25, 783.99]       // C5, E5, G5 (dopamine chime)
+        : [440, 554.37, 659.25];         // A4, C#5, E5 (warm gentle chime)
 
     notes.forEach((freq, idx) => {
       const osc = audioCtx.createOscillator();
@@ -310,29 +314,49 @@
     return voices.find((v) => v.lang.toLowerCase().startsWith('en-')) || voices[0];
   }
 
+  function restartRecognitionSafe() {
+    if (!voiceListening || !recognition || isRecognizing) return;
+    try {
+      recognition.start();
+    } catch {
+      // Already starting or active
+    }
+  }
+
   function speakReminder(text) {
     if (!soundArmed || !state.settings.voiceEnabled || isQuietHours()) return;
     if (!('speechSynthesis' in window)) return;
     try {
       const wasListening = voiceListening;
-      if (wasListening && recognition) {
+      suppressVoiceUntil = Date.now() + 8000;
+      if (wasListening && recognition && isRecognizing) {
         try { recognition.stop(); } catch {}
       }
-      window.speechSynthesis.cancel();
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
       const utter = new SpeechSynthesisUtterance(text);
       const femaleVoice = pickFemaleVoice();
       if (femaleVoice) utter.voice = femaleVoice;
       utter.rate = 0.96;
       utter.pitch = 1.06;
       utter.volume = 0.92;
-      utter.onend = () => {
-        if (wasListening && recognition) {
-          setTimeout(() => {
-            try { recognition.start(); } catch {}
-          }, 350);
-        }
+
+      let resumed = false;
+      const resumeMic = () => {
+        if (resumed) return;
+        resumed = true;
+        suppressVoiceUntil = Date.now() + 650;
+        if (wasListening) setTimeout(restartRecognitionSafe, 350);
       };
-      window.speechSynthesis.speak(utter);
+      utter.onend = resumeMic;
+      utter.onerror = resumeMic;
+      // Safety fallback in case iOS Safari drops onend
+      setTimeout(resumeMic, Math.max(2500, text.length * 95));
+
+      setTimeout(() => {
+        try { window.speechSynthesis.speak(utter); } catch { resumeMic(); }
+      }, 60);
     } catch {
       // Ignore TTS errors on unsupported devices
     }
@@ -739,7 +763,12 @@
       recognition.continuous = true;
       recognition.interimResults = true;
 
+      recognition.onstart = () => {
+        isRecognizing = true;
+      };
+
       recognition.onresult = (event) => {
+        if (Date.now() < suppressVoiceUntil) return;
         const last = event.results[event.results.length - 1];
         if (!last || !last[0]) return;
         const text = last[0].transcript.trim();
@@ -757,6 +786,7 @@
       };
 
       recognition.onerror = (e) => {
+        isRecognizing = false;
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           voiceListening = false;
           showToast('Mic permission denied — allow in Safari settings');
@@ -767,11 +797,10 @@
       };
 
       recognition.onend = () => {
-        // Auto-restart on iOS Safari when still armed
-        if (voiceListening) {
-          setTimeout(() => {
-            try { recognition.start(); } catch {}
-          }, 400);
+        isRecognizing = false;
+        // Auto-restart on iOS Safari when still armed and not speaking
+        if (voiceListening && Date.now() >= suppressVoiceUntil) {
+          setTimeout(restartRecognitionSafe, 350);
         }
       };
     }
@@ -823,14 +852,20 @@
     delete state.snoozedUntil[taskId];
     if (state.skipped) delete state.skipped[taskId];
     saveState();
-    playChime('success');
+    const allCleared = pickFocusTask(new Date()) === null;
+    playChime(allCleared ? 'celebrate' : 'success');
     if (els.nowCard) {
       els.nowCard.classList.remove('is-celebrating');
       void els.nowCard.offsetWidth;
       els.nowCard.classList.add('is-celebrating');
       setTimeout(() => els.nowCard.classList.remove('is-celebrating'), 700);
     }
-    if (task) showToast(`✓ ${task.name} done!`);
+    if (allCleared) {
+      showToast('🎉 All tasks done! Celebrate your win!');
+      speakReminder('Amazing job! You completed everything for today. Celebrate your win!');
+    } else if (task) {
+      showToast(`✓ ${task.name} done!`);
+    }
     render();
   }
 
@@ -1081,15 +1116,15 @@
     if (!focus) {
       els.nowCard.classList.add('state-all-done');
       els.marqueeBanner.classList.add('state-all-done');
-      setMarqueeText('✨ ALL DUE TASKS DONE • TAKE A BREATHER •   ');
+      setMarqueeText('🎉 ALL TASKS COMPLETE! • YOU CRUSHED TODAY • CELEBRATE YOUR WIN!  •  ');
 
-      els.nowBadge.textContent = 'ALL CLEAR';
-      els.nowCountdown.textContent = 'Relax';
+      els.nowBadge.textContent = '🎉 CELEBRATE';
+      els.nowCountdown.textContent = 'All Done!';
       if (els.timeDrainFill) els.timeDrainFill.style.width = '100%';
       if (window.TaskMotion) window.TaskMotion.setScene('all_done');
-      els.nowEmoji.textContent = '✨';
-      els.nowTitle.textContent = 'Everything due is done!';
-      els.nowSubtitle.textContent = 'Great job today. Rest or pick any bonus task below.';
+      els.nowEmoji.textContent = '🏆';
+      els.nowTitle.textContent = 'You Crushed Today!';
+      els.nowSubtitle.textContent = 'Every task is complete — enjoy your moment.';
       els.nowDoneBtn.classList.add('hidden');
       if (els.nowSkipBtn) els.nowSkipBtn.classList.add('hidden');
       els.nowSnoozeBtn.classList.add('hidden');

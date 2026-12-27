@@ -876,6 +876,71 @@ function buildParentsTeacups() {
   };
 }
 
+// Festive 3D Celebration Finale (Confetti + Firework Starbursts + Golden Crown)
+function buildCelebration() {
+  const scene = makeBaseScene(0x0b1f1a, 0xfff3c4, 0xfbbf24, 2.6);
+  const core = makeSparkle(0xfde047, 0.46);
+  scene.add(core);
+
+  const r1 = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.065, 16, 64), stdMat(0x34d399, 0.2, 0.6, { emissive: 0x10b981, emissiveIntensity: 0.65 }));
+  const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.055, 16, 64), stdMat(0xfbbf24, 0.2, 0.7, { emissive: 0xf59e0b, emissiveIntensity: 0.65 }));
+  scene.add(r1, r2);
+
+  // Colorful 3D confetti ribbons drifting & spinning
+  const confettiCols = [0xfbbf24, 0x34d399, 0x38bdf8, 0xf472b6, 0xa78bfa];
+  const confetti = Array.from({ length: 36 }, (_, i) => {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.04, 0.12),
+      stdMat(confettiCols[i % confettiCols.length], 0.25, 0.4, { emissive: confettiCols[i % confettiCols.length], emissiveIntensity: 0.35 })
+    );
+    scene.add(m);
+    return {
+      m,
+      x: ((i * 37) % 100) / 100 * 6.4 - 3.2,
+      z: ((i * 53) % 100) / 100 * 2.8 - 1.4,
+      sp: 0.35 + (i % 5) * 0.12,
+      off: i / 36,
+      ph: i * 0.7
+    };
+  });
+
+  // Radiating firework sparks
+  const sparks = Array.from({ length: 16 }, (_, i) => {
+    const a = (i / 16) * Math.PI * 2;
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 10, 8),
+      stdMat(i % 2 === 0 ? 0xfde047 : 0x6ee7b7, 0.1, 0.4, { emissive: i % 2 === 0 ? 0xf59e0b : 0x34d399, emissiveIntensity: 0.9 })
+    );
+    scene.add(m);
+    return { m, a, tilt: ((i % 4) - 1.5) * 0.45 };
+  });
+
+  return {
+    scene,
+    update(t, cam) {
+      cam.position.set(Math.sin(t * 0.35) * 1.1, 0.5, 5.1);
+      cam.lookAt(0, 0, 0);
+      core.rotation.y = t * 1.8;
+      core.scale.setScalar(0.95 + Math.sin(t * 3.5) * 0.1);
+      r1.rotation.set(t * 0.6, t * 0.5, 0);
+      r2.rotation.set(-t * 0.7, t * 0.8, 0.6);
+
+      confetti.forEach((c) => {
+        const p = (t * c.sp + c.off) % 1;
+        c.m.position.set(c.x + Math.sin(t * 2 + c.ph) * 0.35, 2.5 - p * 5.0, c.z);
+        c.m.rotation.set(t * 3 + c.ph, t * 2.4, c.ph);
+      });
+
+      const burst = (t * 0.65) % 1;
+      sparks.forEach((s) => {
+        const r = 0.25 + burst * 2.4;
+        s.m.position.set(Math.cos(s.a) * r, Math.sin(s.tilt) * r + 0.2, Math.sin(s.a) * r * 0.6);
+        s.m.scale.setScalar(Math.max(0.01, (1 - burst) * 1.3));
+      });
+    }
+  };
+}
+
 // Default / All Done 3D Zenith Scene
 function buildZenOrbit() {
   const scene = makeBaseScene(0x06211d, 0xffffff, 0x34d399, 2.2);
@@ -934,7 +999,7 @@ const REELS = {
     { label: '3D · Voice Waves', build: buildParentsWaves },
     { label: '3D · Tea Together', build: buildParentsTeacups }
   ],
-  all_done: [{ label: '3D · All Clear', build: buildZenOrbit }],
+  all_done: [{ label: '3D · Celebration', build: buildCelebration }],
   default: [{ label: '3D · Focus Flow', build: buildZenOrbit }]
 };
 
