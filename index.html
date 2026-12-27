@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mindy" />
+  <meta name="theme-color" content="#05070c" />
+  <title>Mindy</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css?v=24" />
+</head>
+<body>
+  <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
+  <div id="arm-overlay" class="arm-overlay">
+    <div class="arm-card">
+      <div class="arm-icon">✨</div>
+      <h1>Mindy</h1>
+      <p>Tap once to arm gentle audio chimes and Mindy voice replies on this iPhone.</p>
+      <button id="arm-btn" class="btn-primary">Start Mindy &amp; Arm Sound</button>
+    </div>
+  </div>
+
+  <!-- Night Dimming Overlay -->
+  <div id="night-dimmer" class="night-dimmer hidden" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Full-Width LED Matrix Marquee Ticker (at very top; system clock already in status bar) -->
+    <div id="marquee-banner" class="marquee-banner state-calm" aria-live="polite">
+      <div id="marquee-track" class="marquee-track">
+        <span id="marquee-text-1" class="marquee-text"></span>
+        <span id="marquee-text-2" class="marquee-text" aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <!-- Main Adaptive Layout -->
+    <main class="main-grid">
+      <!-- Focus Column: Full-Width 3D Cinema Stage + Compact Focus Strip -->
+      <section class="focus-column">
+        <div class="scene-stage">
+          <canvas id="task-scene-canvas" class="task-scene-canvas"></canvas>
+        </div>
+
+        <div id="now-card" class="now-card state-calm">
+          <div class="now-top-row">
+            <div class="now-body">
+              <div id="now-emoji" class="now-emoji">🚿</div>
+              <div class="now-text">
+                <div class="now-meta-left">
+                  <span id="now-badge" class="now-badge">NEXT UP</span>
+                  <span id="now-countdown" class="now-countdown">in 10m</span>
+                </div>
+                <h2 id="now-title" class="now-title">Take a bath</h2>
+                <p id="now-subtitle" class="now-subtitle">Daily Anchor • 08:00</p>
+              </div>
+            </div>
+            <!-- Compact Progress Ring inside Focus Card -->
+            <div class="progress-ring-wrap" title="Today's Daily Anchors">
+              <svg class="progress-ring" viewBox="0 0 44 44">
+                <circle class="progress-ring-bg" cx="22" cy="22" r="18" />
+                <circle id="progress-ring-fg" class="progress-ring-fg" cx="22" cy="22" r="18" />
+              </svg>
+              <span id="progress-count" class="progress-pct">0/6</span>
+            </div>
+          </div>
+
+          <!-- Optional Focus Timer Bar -->
+          <div id="focus-timer-bar" class="focus-timer-bar hidden">
+            <span id="focus-timer-display" class="focus-timer-display">25:00</span>
+            <button id="focus-timer-stop" class="btn-ghost btn-sm">Stop</button>
+          </div>
+
+          <!-- Action Buttons (Hidden in Voice-First Mode) -->
+          <div class="now-actions">
+            <button id="now-done-btn" class="btn-done">✓ Done</button>
+            <button id="now-skip-btn" class="btn-skip">Skip</button>
+            <button id="now-snooze-btn" class="btn-snooze">+15m</button>
+            <button id="now-timer-btn" class="btn-timer hidden">▶ 25m</button>
+          </div>
+
+          <!-- Integrated Mindy AI Strip (Only visible when Mic is Listening) -->
+          <div id="voice-console" class="ai-strip hidden" aria-live="polite">
+            <div class="ai-strip-row">
+              <span class="ai-orb"></span>
+              <span id="voice-reply" class="ai-reply-text">Listening… say "I took a bath" or "What's next?"</span>
+            </div>
+            <div id="voice-heard" class="ai-heard-sub"></div>
+          </div>
+
+          <!-- Ultra-slim Time-Drain Bar -->
+          <div class="time-drain-track" aria-hidden="true">
+            <div id="time-drain-fill" class="time-drain-fill" style="width: 100%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Control Bar placed cleanly between Main Task and Up Next -->
+      <div class="control-bar">
+        <button id="voice-pill" class="pill pill-muted" title="Toggle Voice AI">
+          <span id="voice-dot" class="dot"></span>
+          <span id="voice-label">🎤 Off</span>
+        </button>
+        <div class="control-bar-icons">
+          <button id="sound-pill" class="icon-btn" title="Mute / Unmute" aria-label="Toggle Sound">🔊</button>
+          <button id="stats-btn" class="icon-btn" title="Calendar &amp; Activity Tracker" aria-label="Activity Stats">📅</button>
+          <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
+        </div>
+      </div>
+
+      <!-- Horizontal Up Next Bar (sorted by start time, no duplicate of active task) -->
+      <section class="lists-column">
+        <div class="tasks-card">
+          <div class="tasks-card-header">
+            <span class="tasks-card-title">Up Next</span>
+            <span id="pending-pill" class="tasks-count-pill">0 left</span>
+          </div>
+          <div id="list-pending" class="task-list-horizontal"></div>
+
+          <button id="completed-toggle" class="completed-toggle hidden" type="button">
+            <span id="completed-toggle-label">Completed (0)</span>
+            <span id="completed-chevron">▾</span>
+          </button>
+          <div id="list-completed" class="task-list completed-list hidden"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 2027 Activity Stats Modal -->
+  <div id="stats-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet stats-sheet">
+      <div class="modal-header">
+        <h2>Activity Tracker</h2>
+        <button id="close-stats-btn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="stats-tabs">
+          <button class="stats-tab active" data-period="week">This Week</button>
+          <button class="stats-tab" data-period="month">This Month</button>
+          <button class="stats-tab" data-period="year">2027 Year</button>
+        </div>
+
+        <div class="stats-kpis">
+          <div class="kpi-card">
+            <div id="kpi-total" class="kpi-val">0</div>
+            <div class="kpi-label">Tasks Done</div>
+          </div>
+          <div class="kpi-card">
+            <div id="kpi-days" class="kpi-val">0</div>
+            <div class="kpi-label">Active Days</div>
+          </div>
+          <div class="kpi-card">
+            <div id="kpi-streak" class="kpi-val">0d</div>
+            <div class="kpi-label">Current Streak</div>
+          </div>
+        </div>
+
+        <div id="heatmap-section" class="heatmap-section">
+          <div class="heatmap-header">
+            <span id="heatmap-title" class="modal-section-title">2027 Consistency</span>
+            <span class="heatmap-legend">Less <i class="hm-0"></i><i class="hm-1"></i><i class="hm-2"></i><i class="hm-3"></i> More</span>
+          </div>
+          <div id="heatmap-grid" class="heatmap-grid"></div>
+        </div>
+
+        <h3 class="modal-section-title">Completions by Activity</h3>
+        <div id="stats-breakdown" class="stats-breakdown"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>Settings</h2>
+        <button id="close-settings-btn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Voice Reminders (TTS)</div>
+            <div class="setting-desc">Speak alerts &amp; Anchor AI replies aloud</div>
+          </div>
+          <input type="checkbox" id="opt-voice" class="toggle" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">15-Min Follow-up Nudge</div>
+            <div class="setting-desc">Re-chime once if task is still unchecked</div>
+          </div>
+          <input type="checkbox" id="opt-nudge" class="toggle" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-title">Quiet Hours (Mute &amp; Dim)</div>
+            <div class="setting-desc">23:00 to 07:30</div>
+          </div>
+          <input type="checkbox" id="opt-quiet" class="toggle" />
+        </div>
+
+        <button id="test-sound-btn" class="btn-ghost" type="button">🔔 Test Chime &amp; Voice</button>
+
+        <div class="setting-divider"></div>
+        <div class="setting-col">
+          <div class="setting-title">Custom Gemini Key (Optional)</div>
+          <div class="setting-desc">Server key is already active; only needed to override</div>
+          <input type="password" id="opt-gemini-key" class="text-input" placeholder="AIza..." autocomplete="off" />
+        </div>
+
+        <div class="setting-divider"></div>
+        <h3 class="modal-section-title">Task Schedule Times</h3>
+        <div id="schedule-editor" class="schedule-editor"></div>
+
+        <div class="setting-divider"></div>
+        <div class="modal-footer-actions">
+          <button id="reset-today-btn" class="btn-ghost">Reset Today</button>
+          <button id="reset-all-btn" class="btn-danger-ghost">Factory Reset</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./motion.js?v=24"></script>
+  <script src="./app.js?v=24"></script>
+</body>
+</html>
