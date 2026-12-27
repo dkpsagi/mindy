@@ -295,15 +295,15 @@ html, body {
   gap: 10px;
 }
 
-/* Task Motion Graphics Stage — Edge-to-Edge Hero (no 100vw overflow!) */
+/* Task Motion Graphics Stage — Expanded +38% Cinema Hero */
 .scene-stage {
   position: relative;
   width: auto;
   margin-left: calc(var(--pad-l) * -1);
   margin-right: calc(var(--pad-r) * -1);
-  height: 39dvh;
-  min-height: 250px;
-  max-height: 430px;
+  height: 54dvh;
+  min-height: 340px;
+  max-height: 600px;
   border-radius: 0;
   overflow: hidden;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
@@ -333,7 +333,7 @@ html, body {
   }
   .focus-column {
     display: grid;
-    grid-template-columns: 1.45fr 1fr;
+    grid-template-columns: 1.85fr 0.85fr;
     align-items: stretch;
     gap: 10px;
     flex: 1;
