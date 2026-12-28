@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=32" />
+  <link rel="stylesheet" href="./styles.css?v=33" />
 </head>
 <body data-state="calm">
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -73,7 +73,7 @@
                   <span id="now-countdown" class="now-countdown">in 10m</span>
                 </div>
                 <h2 id="now-title" class="now-title">Take a bath</h2>
-                <p id="now-subtitle" class="now-subtitle">Daily • 08:00</p>
+                <p id="now-subtitle" class="now-subtitle">08:00</p>
               </div>
             </div>
             <!-- Compact Progress Ring inside Focus Card -->
@@ -165,12 +165,15 @@
         </div>
       </div>
 
-      <!-- Single Merged Horizontal Dock (Up Next + Completed/Resting together) -->
+      <!-- Single Merged Horizontal Dock (All tasks together) -->
       <section class="lists-column">
         <div class="tasks-card">
           <div class="tasks-card-header">
             <span class="tasks-card-title">Today</span>
-            <span id="pending-pill" class="tasks-count-pill">0 next</span>
+            <div class="tasks-header-right">
+              <span id="pending-pill" class="tasks-count-pill">0 next</span>
+              <button id="add-task-btn" class="btn-add-task" type="button" aria-label="Add Task">+ Add</button>
+            </div>
           </div>
           <div id="list-pending" class="task-list-horizontal"></div>
         </div>
@@ -447,11 +450,44 @@
     </div>
   </div>
 
+  <!-- Add Task Modal -->
+  <div id="add-task-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-task-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge-icon badge-cyan" aria-hidden="true">
+            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </span>
+          <div>
+            <h2 id="add-task-modal-title">Add Task</h2>
+            <p class="modal-subtitle">Enter task name and scheduled time</p>
+          </div>
+        </div>
+        <button id="close-add-task-btn" class="icon-btn icon-btn-sm" aria-label="Close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="add-task-form" class="add-task-form">
+          <div class="setting-col">
+            <label for="new-task-name" class="field-label">Task name</label>
+            <input type="text" id="new-task-name" class="text-input" placeholder="e.g. Go for a walk, Pay bill..." maxlength="60" autocomplete="off" required />
+          </div>
+          <div class="setting-col">
+            <label for="new-task-time" class="field-label">Time</label>
+            <input type="time" id="new-task-time" class="text-input time-input" required />
+          </div>
+          <button id="save-task-btn" class="btn-done btn-block" type="submit">Save</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./motion.js?v=32"></script>
-  <script src="./soundscape.js?v=32"></script>
-  <script src="./app.js?v=32"></script>
+  <script type="module" src="./motion.js?v=33"></script>
+  <script src="./soundscape.js?v=33"></script>
+  <script src="./app.js?v=33"></script>
 </body>
 </html>

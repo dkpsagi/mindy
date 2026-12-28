@@ -931,7 +931,7 @@ body.voice-first .now-actions {
 
 /* ===========================
    Unified Merged Horizontal Dock
-   (Up Next + Completed/Resting)
+   (All tasks together)
    =========================== */
 .tasks-card {
   background: var(--surface);
@@ -961,6 +961,12 @@ body.voice-first .now-actions {
   color: var(--muted);
 }
 
+.tasks-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .tasks-count-pill {
   font-size: 11.5px;
   font-weight: 700;
@@ -970,6 +976,24 @@ body.voice-first .now-actions {
   border: 1px solid rgba(var(--accent-rgb), 0.22);
   padding: 3px 9px;
   border-radius: var(--r-pill);
+}
+
+.btn-add-task {
+  border: 1px solid rgba(var(--green-rgb), 0.36);
+  background: rgba(var(--green-rgb), 0.14);
+  color: #6ee7b7;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s var(--ease-spring), background 0.18s ease;
+}
+
+.btn-add-task:active {
+  transform: scale(0.94);
+  background: rgba(var(--green-rgb), 0.24);
 }
 
 .task-list-horizontal {
@@ -1010,7 +1034,7 @@ body.voice-first .now-actions {
   background: var(--surface-chip-hover);
 }
 
-/* Completed & resting items inside the same unified bar */
+/* Completed items inside the same unified bar */
 .task-chip.is-done {
   opacity: 0.62;
   background: rgba(var(--green-rgb), 0.055);
@@ -1020,11 +1044,6 @@ body.voice-first .now-actions {
 .task-chip.is-done .task-chip-name {
   text-decoration: line-through;
   color: var(--text-soft);
-}
-
-.task-chip.is-resting {
-  opacity: 0.56;
-  background: rgba(255, 255, 255, 0.025);
 }
 
 .task-chip-emoji {
@@ -1452,6 +1471,32 @@ body.voice-first .now-actions {
   outline: none;
   border-color: rgba(var(--accent-rgb), 0.72);
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.16);
+}
+
+.add-task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.setting-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--text-soft);
+  padding-left: 2px;
+}
+
+.time-input {
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .text-area {

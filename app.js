@@ -128,6 +128,12 @@
     progressRingFg: document.getElementById('progress-ring-fg'),
     listPending: document.getElementById('list-pending'),
     pendingPill: document.getElementById('pending-pill'),
+    addTaskBtn: document.getElementById('add-task-btn'),
+    addTaskModal: document.getElementById('add-task-modal'),
+    closeAddTaskBtn: document.getElementById('close-add-task-btn'),
+    addTaskForm: document.getElementById('add-task-form'),
+    newTaskName: document.getElementById('new-task-name'),
+    newTaskTime: document.getElementById('new-task-time'),
     settingsModal: document.getElementById('settings-modal'),
     closeSettingsBtn: document.getElementById('close-settings-btn'),
     optVoice: document.getElementById('opt-voice'),
@@ -244,31 +250,19 @@
 
   function isTaskDueToday(task) {
     const today = getAnchorDay();
-    if (isLowEnergyToday() && task.type === 'daily' && !MINIMUM_DAY_IDS.has(task.id)) {
-      return false;
-    }
     if (task.type === 'oneoff') {
-      // Unfinished one-off tasks carry over to the next day until completed
-      if (!state.completions[task.id]) return true;
-      return state.completions[task.id] === today;
+      // Unfinished added tasks carry over until completed; completed ones stay visible for today only
+      return !state.completions[task.id] || state.completions[task.id] === today;
     }
-    if (task.type === 'daily') return true;
-    const days = daysSinceDone(task);
-    return days >= (task.intervalDays || 1);
+    return true;
   }
 
   function isTaskDoneForCycle(task) {
-    const today = getAnchorDay();
-    if (task.type === 'daily' || task.type === 'oneoff') {
-      return state.completions[task.id] === today;
-    }
-    // For rotating/weekly, done if completed recently within interval
-    return !isTaskDueToday(task);
+    return state.completions[task.id] === getAnchorDay();
   }
 
   function getTaskStatus(task, now = new Date()) {
     if (isTaskDoneForCycle(task)) return 'done';
-    if (!isTaskDueToday(task)) return 'upcoming-cycle';
 
     const snoozeTs = state.snoozedUntil[task.id] || 0;
     if (snoozeTs > now.getTime()) return 'snoozed';
@@ -1210,15 +1204,7 @@
       if (window.TaskMotion) window.TaskMotion.setScene(focus.id);
       els.nowEmoji.textContent = focus.emoji;
       els.nowTitle.textContent = focus.name;
-      const todayKey = getAnchorDay(now);
-      const typeLabel = focus.type === 'daily'
-        ? 'Daily'
-        : focus.type === 'oneoff'
-          ? (focus.onlyDate && focus.onlyDate < todayKey ? `Carried over from ${focus.onlyDate}` : 'Today only')
-          : focus.type === 'rotating'
-            ? `Every ${focus.intervalDays} days`
-            : 'Weekly';
-      els.nowSubtitle.textContent = `${typeLabel} • ${focus.time}`;
+      els.nowSubtitle.textContent = focus.time;
 
       els.nowDoneBtn.classList.remove('hidden');
       els.nowSnoozeBtn.classList.remove('hidden');
@@ -1239,39 +1225,35 @@
       els.progressRingFg.style.strokeDashoffset = circumference - (pct / 100) * circumference;
     }
 
-    // Merged Horizontal Dock: Up Next + Completed/Resting together (excluding active focus task)
+    // Merged Horizontal Dock: all tasks treated as one (pending + done, excluding active focus task)
     const focusId = focus ? focus.id : null;
     const pendingTasks = state.tasks
       .filter((t) => !isTaskDoneForCycle(t) && isTaskDueToday(t) && t.id !== focusId)
       .sort((a, b) => a.time.localeCompare(b.time));
-    const settledTasks = state.tasks
-      .filter((t) => isTaskDoneForCycle(t) || !isTaskDueToday(t))
+    const doneTasks = state.tasks
+      .filter((t) => isTaskDoneForCycle(t))
       .sort((a, b) => a.time.localeCompare(b.time));
 
-    const doneCount = settledTasks.filter((t) => isTaskDoneForCycle(t)).length;
-    const restingCount = settledTasks.length - doneCount;
     const pillParts = [];
     if (pendingTasks.length > 0) pillParts.push(`${pendingTasks.length} next`);
-    if (doneCount > 0) pillParts.push(`${doneCount} done`);
-    if (restingCount > 0) pillParts.push(`${restingCount} resting`);
+    if (doneTasks.length > 0) pillParts.push(`${doneTasks.length} done`);
     els.pendingPill.textContent = pillParts.length ? pillParts.join(' • ') : 'All clear';
 
-    renderHorizontalBar(els.listPending, [...pendingTasks, ...settledTasks]);
+    renderHorizontalBar(els.listPending, [...pendingTasks, ...doneTasks]);
   }
 
   function renderHorizontalBar(container, tasks) {
     container.innerHTML = '';
     if (tasks.length === 0) {
-      container.innerHTML = '<div class="setting-desc" style="padding:6px 4px;">No other tasks today.</div>';
+      container.innerHTML = '<div class="setting-desc" style="padding:6px 4px;">No other tasks yet — tap + Add.</div>';
       return;
     }
     for (const task of tasks) {
       const done = isTaskDoneForCycle(task);
-      const resting = !done && !isTaskDueToday(task);
       const chip = document.createElement('div');
-      chip.className = 'task-chip' + (done ? ' is-done' : resting ? ' is-resting' : '');
+      chip.className = 'task-chip' + (done ? ' is-done' : '');
       const iconText = done ? '✓' : escapeHtml(task.emoji);
-      const subText = done ? 'Done' : resting ? 'Resting' : escapeHtml(task.time);
+      const subText = done ? 'Done' : escapeHtml(task.time);
       chip.innerHTML = `
         <span class="task-chip-emoji">${iconText}</span>
         <div class="task-chip-info">
@@ -1628,12 +1610,57 @@
   // Event Listeners
   els.armBtn.addEventListener('click', armAudio);
   // Tap backdrop outside bottom sheet to dismiss any open modal
-  [els.syncModal, els.listsModal, els.statsModal, els.settingsModal].forEach((modal) => {
+  [els.addTaskModal, els.syncModal, els.listsModal, els.statsModal, els.settingsModal].forEach((modal) => {
     if (!modal) return;
     modal.addEventListener('click', (e) => {
       if (e.target === modal) modal.classList.add('hidden');
     });
   });
+
+  function openAddTaskModal() {
+    if (!els.addTaskModal) return;
+    const now = new Date();
+    const rounded = new Date(Math.ceil(now.getTime() / (15 * 60000)) * (15 * 60000));
+    const hh = String(rounded.getHours()).padStart(2, '0');
+    const mm = String(rounded.getMinutes()).padStart(2, '0');
+    if (els.newTaskName) els.newTaskName.value = '';
+    if (els.newTaskTime) els.newTaskTime.value = `${hh}:${mm}`;
+    els.addTaskModal.classList.remove('hidden');
+    if (els.newTaskName) setTimeout(() => els.newTaskName.focus(), 60);
+  }
+
+  if (els.addTaskBtn) {
+    els.addTaskBtn.addEventListener('click', openAddTaskModal);
+  }
+  if (els.closeAddTaskBtn) {
+    els.closeAddTaskBtn.addEventListener('click', () => els.addTaskModal.classList.add('hidden'));
+  }
+  if (els.addTaskForm) {
+    els.addTaskForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = (els.newTaskName ? els.newTaskName.value : '').trim();
+      const time = (els.newTaskTime ? els.newTaskTime.value : '').trim();
+      if (!name || !time) return;
+      const prevFocus = pickFocusTask(new Date());
+      state.tasks.push({
+        id: 'task_' + Date.now() + Math.random().toString(36).slice(2, 5),
+        name,
+        emoji: '📌',
+        type: 'oneoff',
+        onlyDate: getAnchorDay(),
+        time,
+        hasTimer: false
+      });
+      saveState();
+      els.addTaskModal.classList.add('hidden');
+      render();
+      showToast(`Added ${name} • ${time}`);
+      const nextFocus = pickFocusTask(new Date());
+      if (nextFocus && (!prevFocus || nextFocus.id !== prevFocus.id)) {
+        scheduleNextTaskSound(250);
+      }
+    });
+  }
   if (els.voicePill) {
     els.voicePill.addEventListener('click', toggleVoiceListening);
   }
