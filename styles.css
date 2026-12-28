@@ -675,7 +675,7 @@ body.voice-first .now-actions {
 }
 
 /* Buttons */
-.btn-primary, .btn-done, .btn-skip, .btn-snooze, .btn-timer, .btn-ghost, .btn-danger-ghost {
+.btn-primary, .btn-done, .btn-snooze, .btn-timer, .btn-ghost, .btn-danger-ghost {
   border: none;
   border-radius: 12px;
   font-weight: 700;
@@ -685,14 +685,8 @@ body.voice-first .now-actions {
   transition: transform 0.1s ease, opacity 0.15s ease;
 }
 
-.btn-primary:active, .btn-done:active, .btn-skip:active, .btn-snooze:active, .btn-timer:active {
+.btn-primary:active, .btn-done:active, .btn-snooze:active, .btn-timer:active {
   transform: scale(0.97);
-}
-
-.btn-skip {
-  background: rgba(148, 163, 184, 0.14);
-  color: var(--muted);
-  border: 1px solid var(--border-hi);
 }
 
 .btn-primary {
@@ -790,8 +784,6 @@ body.voice-first .now-actions {
 }
 
 .task-chip:active { transform: scale(0.97); }
-.task-chip.is-due { border-color: rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.08); }
-.task-chip.is-overdue { border-color: rgba(251, 113, 133, 0.55); background: rgba(251, 113, 133, 0.08); }
 
 .task-chip-emoji { font-size: 18px; flex-shrink: 0; }
 
@@ -831,26 +823,6 @@ body.voice-first .now-actions {
 
 .task-item:active { transform: scale(0.99); opacity: 0.92; }
 .task-item.is-done { opacity: 0.5; }
-.task-item.is-dimmed { opacity: 0.36; }
-.task-item.is-dimmed:hover, .task-item.is-dimmed:active { opacity: 0.85; }
-.task-item.is-active {
-  opacity: 1;
-  background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.65);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-.task-item.is-due { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.05); }
-.task-item.is-active.is-due {
-  background: rgba(251, 191, 36, 0.14);
-  border-color: rgba(251, 191, 36, 0.72);
-  box-shadow: 0 0 20px rgba(251, 191, 36, 0.22);
-}
-.task-item.is-overdue { border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.06); }
-.task-item.is-active.is-overdue {
-  background: rgba(251, 113, 133, 0.15);
-  border-color: rgba(251, 113, 133, 0.75);
-  box-shadow: 0 0 20px rgba(251, 113, 133, 0.24);
-}
 
 .task-check {
   width: 24px;
@@ -900,9 +872,6 @@ body.voice-first .now-actions {
   color: var(--muted);
   flex-shrink: 0;
 }
-
-.task-item.is-due .task-tag { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
-.task-item.is-overdue .task-tag { background: rgba(251, 113, 133, 0.16); color: var(--coral); }
 
 .completed-toggle {
   display: flex;

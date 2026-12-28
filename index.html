@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=30" />
+  <link rel="stylesheet" href="./styles.css?v=31" />
 </head>
 <body>
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -53,11 +53,11 @@
                   <span id="now-countdown" class="now-countdown">in 10m</span>
                 </div>
                 <h2 id="now-title" class="now-title">Take a bath</h2>
-                <p id="now-subtitle" class="now-subtitle">Daily Anchor • 08:00</p>
+                <p id="now-subtitle" class="now-subtitle">Daily • 08:00</p>
               </div>
             </div>
             <!-- Compact Progress Ring inside Focus Card -->
-            <div class="progress-ring-wrap" title="Today's Daily Anchors">
+            <div class="progress-ring-wrap" title="Today's Progress">
               <svg class="progress-ring" viewBox="0 0 44 44">
                 <circle class="progress-ring-bg" cx="22" cy="22" r="18" />
                 <circle id="progress-ring-fg" class="progress-ring-fg" cx="22" cy="22" r="18" />
@@ -75,7 +75,6 @@
           <!-- Action Buttons (Hidden in Voice-First Mode) -->
           <div class="now-actions">
             <button id="now-done-btn" class="btn-done">✓ Done</button>
-            <button id="now-skip-btn" class="btn-skip">Skip</button>
             <button id="now-snooze-btn" class="btn-snooze">+15m</button>
             <button id="now-timer-btn" class="btn-timer hidden">▶ 25m</button>
           </div>
@@ -335,8 +334,8 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./motion.js?v=30"></script>
-  <script src="./soundscape.js?v=30"></script>
-  <script src="./app.js?v=30"></script>
+  <script type="module" src="./motion.js?v=31"></script>
+  <script src="./soundscape.js?v=31"></script>
+  <script src="./app.js?v=31"></script>
 </body>
 </html>

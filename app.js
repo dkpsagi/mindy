@@ -2,20 +2,19 @@
   const STORAGE_KEY = 'adhd_home_anchor_v1';
 
   const DEFAULT_TASKS = [
-    // Default Daily & Home Anchors
-    { id: 'bath', name: 'Take a bath', emoji: '🚿', type: 'daily', time: '08:00', hasTimer: false, important: true },
+    // Default Daily Tasks
+    { id: 'bath', name: 'Take a bath', emoji: '🚿', type: 'daily', time: '08:00', hasTimer: false },
     { id: 'plants', name: 'Water plants', emoji: '🪴', type: 'daily', time: '08:30', hasTimer: false },
     { id: 'laundry', name: 'Clean laundry', emoji: '🧺', type: 'daily', time: '10:00', hasTimer: false },
-    { id: 'cook', name: 'Cook food', emoji: '🍳', type: 'daily', time: '13:00', hasTimer: false, important: true },
+    { id: 'cook', name: 'Cook food', emoji: '🍳', type: 'daily', time: '13:00', hasTimer: false },
     { id: 'dishes', name: 'Clean dishes', emoji: '🍽️', type: 'daily', time: '20:30', hasTimer: false },
-    { id: 'parents', name: 'Call parents', emoji: '📞', type: 'daily', time: '21:15', hasTimer: false, important: true },
+    { id: 'parents', name: 'Call parents', emoji: '📞', type: 'daily', time: '21:15', hasTimer: false },
     { id: 'clean_home', name: 'Clean home', emoji: '🧹', type: 'daily', time: '11:00', hasTimer: true }
   ];
 
   const DEFAULT_STATE = {
     tasks: DEFAULT_TASKS,
     completions: {}, // { [taskId]: "YYYY-MM-DD" (anchor day, resets at 4 AM) }
-    skipped: {},     // { [taskId]: "YYYY-MM-DD" (skipped for today, not logged in history) }
     lastDoneTs: {},  // { [taskId]: timestamp_ms }
     historyLog: [],  // [{ date: "YYYY-MM-DD", taskId: string, ts: number }]
     snoozedUntil: {}, // { [taskId]: timestamp_ms }
@@ -120,7 +119,6 @@
     nowTitle: document.getElementById('now-title'),
     nowSubtitle: document.getElementById('now-subtitle'),
     nowDoneBtn: document.getElementById('now-done-btn'),
-    nowSkipBtn: document.getElementById('now-skip-btn'),
     nowSnoozeBtn: document.getElementById('now-snooze-btn'),
     nowTimerBtn: document.getElementById('now-timer-btn'),
     focusTimerBar: document.getElementById('focus-timer-bar'),
@@ -169,7 +167,6 @@
         ...structuredClone(DEFAULT_STATE),
         ...parsed,
         completions: parsed.completions && typeof parsed.completions === 'object' ? parsed.completions : {},
-        skipped: parsed.skipped && typeof parsed.skipped === 'object' ? parsed.skipped : {},
         lastDoneTs: parsed.lastDoneTs && typeof parsed.lastDoneTs === 'object' ? parsed.lastDoneTs : {},
         snoozedUntil: parsed.snoozedUntil && typeof parsed.snoozedUntil === 'object' ? parsed.snoozedUntil : {},
         alertedForCycle: parsed.alertedForCycle && typeof parsed.alertedForCycle === 'object' ? parsed.alertedForCycle : {},
@@ -187,6 +184,7 @@
         merged.tasks = [...structuredClone(DEFAULT_TASKS), ...customTasks];
         merged.defaultsVersion = 2;
       }
+      delete merged.skipped;
       return merged;
     } catch {
       return structuredClone(DEFAULT_STATE);
@@ -249,13 +247,8 @@
     return state.lowEnergyDay === getAnchorDay();
   }
 
-  function isTaskSkippedToday(task) {
-    return state.skipped && state.skipped[task.id] === getAnchorDay();
-  }
-
   function isTaskDueToday(task) {
     const today = getAnchorDay();
-    if (isTaskSkippedToday(task)) return false;
     if (isLowEnergyToday() && task.type === 'daily' && !MINIMUM_DAY_IDS.has(task.id)) {
       return false;
     }
@@ -438,8 +431,6 @@
       if (!act || !act.type) continue;
       if (act.type === 'mark_done' && act.taskId) {
         markTaskDone(act.taskId);
-      } else if (act.type === 'skip' && act.taskId) {
-        skipTask(act.taskId);
       } else if (act.type === 'uncheck' && act.taskId) {
         unmarkTaskDone(act.taskId);
       } else if (act.type === 'snooze' && act.taskId) {
@@ -510,7 +501,7 @@
         'Never shame or highlight missed tasks. Celebrate wins and suggest tiny 3-minute starter steps when the user feels stuck or overwhelmed.',
         'Your reply will be spoken aloud by a warm female voice, so keep "reply" to 1-2 short natural sentences with no markdown or emojis.',
         'Return valid JSON with exact shape: {"reply": string, "actions": Array}.',
-        'Allowed actions: {"type":"mark_done","taskId":"..."}, {"type":"skip","taskId":"..."}, {"type":"uncheck","taskId":"..."}, {"type":"snooze","taskId":"...","minutes":15}, {"type":"add_task","name":"...","time":"HH:MM","type":"oneoff"}, {"type":"reschedule","taskId":"...","time":"HH:MM"}, {"type":"start_timer","minutes":3}, {"type":"stop_timer"}, {"type":"set_low_energy","enabled":true}, {"type":"save_note","text":"..."}, {"type":"clear_notes"}.',
+        'Allowed actions: {"type":"mark_done","taskId":"..."}, {"type":"uncheck","taskId":"..."}, {"type":"snooze","taskId":"...","minutes":15}, {"type":"add_task","name":"...","time":"HH:MM","type":"oneoff"}, {"type":"reschedule","taskId":"...","time":"HH:MM"}, {"type":"start_timer","minutes":3}, {"type":"stop_timer"}, {"type":"set_low_energy","enabled":true}, {"type":"save_note","text":"..."}, {"type":"clear_notes"}.',
         `Current time: ${payload.nowIso}`,
         `Low-energy minimum day mode: ${Boolean(payload.lowEnergy)}`,
         `Parked brain-dump notes: ${JSON.stringify(payload.notes)}`,
@@ -659,20 +650,13 @@
       return;
     }
 
-    // 0d. Important tasks ("important tasks", "priorities", "what matters most")
+    // 0d. Task priorities query (all tasks have equal hierarchy)
     if (cmd.includes('important') || cmd.includes('priorit')) {
-      if (matchedTask && (cmd.includes('mark') || cmd.includes('make') || cmd.includes('set'))) {
-        matchedTask.important = true;
-        saveState();
-        render();
-        voiceRespond(`Marked ${matchedTask.name} as an important task.`);
-        return;
-      }
-      const imp = state.tasks.filter((t) => (t.important || MINIMUM_DAY_IDS.has(t.id)) && !isTaskDoneForCycle(t));
-      if (imp.length === 0) {
-        voiceRespond('All of your important tasks are already done today!');
+      const remaining = state.tasks.filter((t) => !isTaskDoneForCycle(t) && isTaskDueToday(t));
+      if (remaining.length === 0) {
+        voiceRespond('All of your tasks are already done today!');
       } else {
-        voiceRespond(`Your important tasks left are ${imp.map((t) => t.name).join(', ')}.`);
+        voiceRespond(`All tasks carry the same weight today. Next up: ${remaining.map((t) => t.name).join(', ')}.`);
       }
       return;
     }
@@ -715,19 +699,7 @@
       return;
     }
 
-    // 3. Skip for today ("skip", "skip laundry", "not today")
-    if (cmd.includes('skip') || cmd.includes('not today')) {
-      const target = matchedTask || pickFocusTask();
-      if (target) {
-        skipTask(target.id);
-        voiceRespond(`Okay, skipped ${target.name} for today.`);
-      } else {
-        voiceRespond('No pending task to skip right now.');
-      }
-      return;
-    }
-
-    // 4. Snooze (supports custom minutes like "snooze 30 minutes" or default 15)
+    // 3. Snooze (supports custom minutes like "snooze 30 minutes" or default 15)
     if (cmd.includes('snooze') || cmd.includes('later') || cmd.includes('remind me') || cmd.includes('postpone')) {
       const minsMatch = cmd.match(/(\d+)\s*(?:min|minute|minutes)/);
       const mins = minsMatch ? Math.min(180, Math.max(1, parseInt(minsMatch[1], 10))) : 15;
@@ -938,7 +910,6 @@
       });
     }
     delete state.snoozedUntil[taskId];
-    if (state.skipped) delete state.skipped[taskId];
     clearTimeout(nextTaskSoundTimer);
     if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
@@ -976,35 +947,9 @@
     }
   }
 
-  function skipTask(taskId) {
-    const today = getAnchorDay();
-    if (!state.skipped) state.skipped = {};
-    state.skipped[taskId] = today;
-    delete state.snoozedUntil[taskId];
-    clearTimeout(nextTaskSoundTimer);
-    if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
-    saveState();
-    const task = state.tasks.find((t) => t.id === taskId);
-    if (task) showToast(`Skipped ${task.name} for today`);
-    render();
-    scheduleNextTaskSound(250);
-  }
-
   function toggleTask(taskId) {
     const task = state.tasks.find((t) => t.id === taskId);
     if (!task) return;
-    if (isTaskSkippedToday(task)) {
-      const prevFocus = pickFocusTask(new Date());
-      delete state.skipped[taskId];
-      saveState();
-      showToast(`Restored ${task.name}`);
-      render();
-      const nextFocus = pickFocusTask(new Date());
-      if (nextFocus && (!prevFocus || nextFocus.id !== prevFocus.id)) {
-        scheduleNextTaskSound(250);
-      }
-      return;
-    }
     if (isTaskDoneForCycle(task)) {
       unmarkTaskDone(taskId);
     } else {
@@ -1150,15 +1095,12 @@
     const pending = state.tasks.filter((t) => !isTaskDoneForCycle(t) && isTaskDueToday(t));
     if (pending.length === 0) return null;
 
-    // Prioritize overdue -> due -> upcoming -> snoozed, then important -> scheduled time
-    const priority = { overdue: 0, due: 1, upcoming: 2, snoozed: 3 };
+    // Order purely by schedule status (overdue -> due -> upcoming -> snoozed), then scheduled time — equal hierarchy for all tasks
+    const statusOrder = { overdue: 0, due: 1, upcoming: 2, snoozed: 3 };
     pending.sort((a, b) => {
-      const sa = priority[getTaskStatus(a, now)];
-      const sb = priority[getTaskStatus(b, now)];
+      const sa = statusOrder[getTaskStatus(a, now)];
+      const sb = statusOrder[getTaskStatus(b, now)];
       if (sa !== sb) return sa - sb;
-      const ia = a.important || MINIMUM_DAY_IDS.has(a.id) ? 0 : 1;
-      const ib = b.important || MINIMUM_DAY_IDS.has(b.id) ? 0 : 1;
-      if (ia !== ib) return ia - ib;
       return a.time.localeCompare(b.time);
     });
     return pending[0];
@@ -1239,7 +1181,6 @@
       els.nowTitle.textContent = 'You Crushed Today!';
       els.nowSubtitle.textContent = 'Every task is complete — enjoy your moment.';
       els.nowDoneBtn.classList.add('hidden');
-      if (els.nowSkipBtn) els.nowSkipBtn.classList.add('hidden');
       els.nowSnoozeBtn.classList.add('hidden');
       els.nowTimerBtn.classList.add('hidden');
     } else {
@@ -1270,7 +1211,7 @@
       els.nowTitle.textContent = focus.name;
       const todayKey = getAnchorDay(now);
       const typeLabel = focus.type === 'daily'
-        ? 'Daily Anchor'
+        ? 'Daily'
         : focus.type === 'oneoff'
           ? (focus.onlyDate && focus.onlyDate < todayKey ? `Carried over from ${focus.onlyDate}` : 'Today only')
           : focus.type === 'rotating'
@@ -1279,21 +1220,19 @@
       els.nowSubtitle.textContent = `${typeLabel} • ${focus.time}`;
 
       els.nowDoneBtn.classList.remove('hidden');
-      if (els.nowSkipBtn) els.nowSkipBtn.classList.remove('hidden');
       els.nowSnoozeBtn.classList.remove('hidden');
       els.nowTimerBtn.classList.toggle('hidden', !focus.hasTimer);
 
       els.nowDoneBtn.onclick = () => markTaskDone(focus.id);
-      if (els.nowSkipBtn) els.nowSkipBtn.onclick = () => skipTask(focus.id);
       els.nowSnoozeBtn.onclick = () => snoozeTask(focus.id, 15);
       els.nowTimerBtn.onclick = () => startFocusTimer(25);
     }
 
-    // Daily Progress Ring
-    const dailies = state.tasks.filter((t) => t.type === 'daily');
-    const dailyDone = dailies.filter((t) => isTaskDoneForCycle(t)).length;
-    const pct = dailies.length ? Math.round((dailyDone / dailies.length) * 100) : 0;
-    els.progressCount.textContent = `${dailyDone}/${dailies.length}`;
+    // Today's Progress Ring (all tasks due today share equal weight)
+    const dueToday = state.tasks.filter((t) => isTaskDueToday(t));
+    const doneToday = dueToday.filter((t) => isTaskDoneForCycle(t)).length;
+    const pct = dueToday.length ? Math.round((doneToday / dueToday.length) * 100) : 0;
+    els.progressCount.textContent = `${doneToday}/${dueToday.length}`;
     if (els.progressRingFg) {
       const circumference = 113.1;
       els.progressRingFg.style.strokeDashoffset = circumference - (pct / 100) * circumference;
@@ -1321,22 +1260,19 @@
     }
   }
 
-  function renderHorizontalBar(container, tasks, now) {
+  function renderHorizontalBar(container, tasks) {
     container.innerHTML = '';
     if (tasks.length === 0) {
       container.innerHTML = '<div class="setting-desc">No more tasks waiting after this.</div>';
       return;
     }
     for (const task of tasks) {
-      const status = getTaskStatus(task, now);
       const chip = document.createElement('div');
-      chip.className = 'task-chip' +
-        (status === 'due' ? ' is-due' : '') +
-        (status === 'overdue' ? ' is-overdue' : '');
+      chip.className = 'task-chip';
       chip.innerHTML = `
         <span class="task-chip-emoji">${escapeHtml(task.emoji)}</span>
         <div class="task-chip-info">
-          <div class="task-chip-name">${task.important || MINIMUM_DAY_IDS.has(task.id) ? '★ ' : ''}${escapeHtml(task.name)}</div>
+          <div class="task-chip-name">${escapeHtml(task.name)}</div>
           <div class="task-chip-time">${escapeHtml(task.time)}</div>
         </div>
       `;
@@ -1345,29 +1281,18 @@
     }
   }
 
-  function renderList(container, tasks, now, activeFocusId = null) {
+  function renderList(container, tasks, now) {
     container.innerHTML = '';
     for (const task of tasks) {
       const done = isTaskDoneForCycle(task);
-      const skipped = isTaskSkippedToday(task);
       const status = getTaskStatus(task, now);
-      const isActive = activeFocusId !== null && task.id === activeFocusId;
-      const isDimmed = activeFocusId !== null && !isActive && !done && !skipped;
       const item = document.createElement('div');
-      item.className = 'task-item' +
-        (isActive ? ' is-active' : '') +
-        (isDimmed ? ' is-dimmed' : '') +
-        (done || skipped ? ' is-done' : '') +
-        (status === 'due' ? ' is-due' : '') +
-        (status === 'overdue' ? ' is-overdue' : '');
+      item.className = 'task-item' + (done ? ' is-done' : '');
 
       let meta = `Scheduled ${task.time}`;
       let tag = task.time;
 
-      if (skipped) {
-        meta = 'Skipped for today — tap to restore';
-        tag = 'Skipped';
-      } else if (task.type === 'oneoff') {
+      if (task.type === 'oneoff') {
         const today = getAnchorDay(now);
         if (done) {
           meta = 'Done today';
@@ -1399,10 +1324,10 @@
       }
 
       item.innerHTML = `
-        <div class="task-check">${done ? '✓' : skipped ? '–' : ''}</div>
+        <div class="task-check">${done ? '✓' : ''}</div>
         <div class="task-emoji">${escapeHtml(task.emoji)}</div>
         <div class="task-info">
-          <div class="task-name">${task.important || MINIMUM_DAY_IDS.has(task.id) ? '★ ' : ''}${escapeHtml(task.name)}</div>
+          <div class="task-name">${escapeHtml(task.name)}</div>
           <div class="task-meta">${escapeHtml(meta)}</div>
         </div>
         <div class="task-tag">${escapeHtml(tag)}</div>
@@ -1599,7 +1524,6 @@
               type: 'oneoff',
               onlyDate: ev.onlyDate || getAnchorDay(),
               time: ev.time || '10:00',
-              important: Boolean(ev.important),
               hasTimer: false
             });
             added++;
@@ -1663,7 +1587,6 @@
             type: 'oneoff',
             onlyDate: ev.onlyDate || getAnchorDay(),
             time: ev.time || '10:00',
-            important: Boolean(ev.important),
             hasTimer: false
           });
           added++;
@@ -1707,7 +1630,6 @@
           type: 'oneoff',
           onlyDate: getAnchorDay(),
           time: t.time || '10:00',
-          important: true,
           hasTimer: false
         });
       });
@@ -1907,7 +1829,6 @@
 
   els.resetTodayBtn.addEventListener('click', () => {
     state.completions = {};
-    state.skipped = {};
     state.snoozedUntil = {};
     state.alertedForCycle = {};
     state.nudgedForCycle = {};

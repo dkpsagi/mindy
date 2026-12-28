@@ -80,7 +80,6 @@ function parseEvents(icsText, nowMs, windowEndMs) {
       emoji: isInterview ? '🎯' : isAppointment ? '🏥' : isSync ? '🔄' : isMeeting ? '📅' : '🗓️',
       time: `${hh}:${mm}`,
       onlyDate: `${y}-${mo}-${day}`,
-      important: isInterview || isMeeting || isAppointment || isSync,
       platform,
       joinUrl,
       kind: isInterview ? 'interview' : isAppointment ? 'appointment' : isSync ? 'syncup' : isMeeting ? 'meeting' : 'event'

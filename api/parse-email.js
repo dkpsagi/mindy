@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       detected: isInterview || isMeeting,
       tasks: isInterview || isMeeting
-        ? [{ name: subject || 'Scheduled Meeting', emoji: isInterview ? '🎯' : '📅', time, important: true }]
+        ? [{ name: subject || 'Scheduled Meeting', emoji: isInterview ? '🎯' : '📅', time }]
         : [],
       groceries: []
     });
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     const prompt = [
       'Extract any scheduled interview, appointment, meeting, sync-up, Zoom/Meet/Teams invite, or shopping/grocery items from this message.',
       'Return valid JSON with exact shape:',
-      '{"detected": boolean, "tasks": [{"name": string, "emoji": "🎯"|"🏥"|"🔄"|"📅", "time": "HH:MM", "important": true, "platform": string}], "groceries": [string]}',
+      '{"detected": boolean, "tasks": [{"name": string, "emoji": "🎯"|"🏥"|"🔄"|"📅", "time": "HH:MM", "platform": string}], "groceries": [string]}',
       'Use "🎯" for interviews, "🏥" for appointments, "🔄" for sync-ups, and "📅" for meetings. Keep task names concise (under 45 chars).',
       `Current time: ${nowIso}`,
       `Message:\n${combined.slice(0, 3500)}`

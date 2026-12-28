@@ -21,7 +21,6 @@ export default async function handler(req, res) {
       'Always return valid JSON with exact shape: {"reply": string, "actions": Array}.',
       'Allowed actions:',
       '- {"type":"mark_done","taskId":"<id>"}',
-      '- {"type":"skip","taskId":"<id>"}',
       '- {"type":"uncheck","taskId":"<id>"}',
       '- {"type":"snooze","taskId":"<id>","minutes":15}',
       '- {"type":"add_task","name":"<title>","time":"HH:MM","type":"oneoff"}',
