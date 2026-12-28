@@ -1088,6 +1088,15 @@ body.voice-first .now-actions {
   color: var(--green);
 }
 
+.platform-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.platform-actions button {
+  flex: 1;
+}
+
 code {
   font-family: "SF Mono", "Menlo", monospace;
   font-size: 11px;

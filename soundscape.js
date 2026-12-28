@@ -1,0 +1,296 @@
+(() => {
+  // Web Audio 30-Second Task Soundscape + Reverberant Clock Reminder Engine
+  let ctx = null;
+  let activeStopFn = null;
+  let stopTimer = null;
+  let noiseBuffer = null;
+  let reverbBuffer = null;
+
+  function ensureContext(externalCtx) {
+    if (externalCtx) ctx = externalCtx;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function getNoiseBuffer() {
+    if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
+    const len = ctx.sampleRate * 3;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    // Soft pink-ish noise for natural water / air / sizzle
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.12) * 0.45;
+    }
+    noiseBuffer = buf;
+    return buf;
+  }
+
+  function getReverbBuffer(seconds = 2.2) {
+    if (reverbBuffer && reverbBuffer.sampleRate === ctx.sampleRate) return reverbBuffer;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        const decay = Math.pow(1 - i / len, 2.6);
+        data[i] = (Math.random() * 2 - 1) * decay;
+      }
+    }
+    reverbBuffer = buf;
+    return buf;
+  }
+
+  function stopTaskSound() {
+    clearTimeout(stopTimer);
+    stopTimer = null;
+    if (activeStopFn) {
+      try { activeStopFn(); } catch {}
+      activeStopFn = null;
+    }
+  }
+
+  function playTaskSound(taskId, durationSec = 30, externalCtx = null) {
+    if (!ensureContext(externalCtx)) return;
+    stopTaskSound();
+
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.0001, now);
+    master.gain.exponentialRampToValueAtTime(0.24, now + 1.2);
+    master.gain.setValueAtTime(0.24, now + Math.max(2, durationSec - 2));
+    master.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    master.connect(ctx.destination);
+
+    const nodes = [];
+    const intervals = [];
+
+    const makeNoise = (filterType, freq, q = 1.0, gainVal = 0.6) => {
+      const src = ctx.createBufferSource();
+      src.buffer = getNoiseBuffer();
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(freq, now);
+      filter.Q.setValueAtTime(q, now);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(gainVal, now);
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(master);
+      src.start(now);
+      nodes.push(src);
+      return { src, filter, g };
+    };
+
+    if (taskId === 'bath') {
+      // Flowing shower water + soft droplet plinks
+      makeNoise('bandpass', 1400, 0.55, 0.95);
+      makeNoise('lowpass', 520, 0.7, 0.45);
+      intervals.push(setInterval(() => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(650 + Math.random() * 550, t);
+        osc.frequency.exponentialRampToValueAtTime(1200, t + 0.08);
+        g.gain.setValueAtTime(0.05, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(t);
+        osc.stop(t + 0.12);
+      }, 420));
+    } else if (taskId === 'laundry') {
+      // Rotating working washing machine: rhythmic drum slosh + low motor hum
+      const swish = makeNoise('bandpass', 420, 1.4, 0.75);
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.setValueAtTime(1.15, now); // ~70 RPM rhythmic rotation
+      lfoGain.gain.setValueAtTime(240, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(swish.filter.frequency);
+      lfo.start(now);
+
+      const hum = ctx.createOscillator();
+      const humGain = ctx.createGain();
+      hum.type = 'triangle';
+      hum.frequency.setValueAtTime(98, now);
+      humGain.gain.setValueAtTime(0.16, now);
+      hum.connect(humGain);
+      humGain.connect(master);
+      hum.start(now);
+      nodes.push(lfo, hum);
+    } else if (taskId === 'cook') {
+      // Cozy pan sizzle + warm simmering pot
+      makeNoise('highpass', 2400, 0.8, 0.45);
+      makeNoise('lowpass', 260, 0.9, 0.35);
+      intervals.push(setInterval(() => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(180 + Math.random() * 140, t);
+        g.gain.setValueAtTime(0.06, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(t);
+        osc.stop(t + 0.1);
+      }, 280));
+    } else if (taskId === 'dishes') {
+      // Bright tap rinse + gentle ceramic sparkle clinks
+      makeNoise('bandpass', 1850, 0.7, 0.75);
+      intervals.push(setInterval(() => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1400 + Math.random() * 900, t);
+        g.gain.setValueAtTime(0.04, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(t);
+        osc.stop(t + 0.19);
+      }, 950));
+    } else if (taskId === 'plants') {
+      // Gentle watering pour + soft garden bird chirps
+      makeNoise('bandpass', 950, 0.8, 0.55);
+      intervals.push(setInterval(() => {
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        const f = 1900 + Math.random() * 700;
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.28, t + 0.09);
+        g.gain.setValueAtTime(0.045, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(t);
+        osc.stop(t + 0.15);
+      }, 1700));
+    } else if (taskId === 'clean_home') {
+      // Rhythmic sweeping whoosh
+      const sweep = makeNoise('bandpass', 720, 1.1, 0.65);
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.setValueAtTime(0.75, now);
+      lfoGain.gain.setValueAtTime(420, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(sweep.filter.frequency);
+      lfo.start(now);
+      nodes.push(lfo);
+    } else if (taskId === 'parents') {
+      // Warm gentle acoustic pad + soft pulse
+      [261.63, 329.63, 392.0].forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.11, now);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now);
+        nodes.push(osc);
+      });
+    } else {
+      // Focus / Meeting calm warm chord
+      [220, 277.18, 329.63].forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        g.gain.setValueAtTime(0.09, now);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(now);
+        nodes.push(osc);
+      });
+    }
+
+    activeStopFn = () => {
+      intervals.forEach((id) => clearInterval(id));
+      const t = ctx ? ctx.currentTime : 0;
+      try {
+        master.gain.cancelScheduledValues(t);
+        master.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      } catch {}
+      setTimeout(() => {
+        nodes.forEach((n) => { try { n.stop(); } catch {} });
+      }, 400);
+    };
+
+    stopTimer = setTimeout(stopTaskSound, durationSec * 1000);
+  }
+
+  // Reverberant Clock Sound ("tick-tock + hall-reverb clock chime") for unpicked tasks
+  function playReverbClockReminder(externalCtx = null) {
+    if (!ensureContext(externalCtx)) return;
+    const now = ctx.currentTime;
+
+    const convolver = ctx.createConvolver();
+    convolver.buffer = getReverbBuffer(2.4);
+
+    const dry = ctx.createGain();
+    const wet = ctx.createGain();
+    dry.gain.setValueAtTime(0.45, now);
+    wet.gain.setValueAtTime(0.85, now);
+    dry.connect(ctx.destination);
+    convolver.connect(wet);
+    wet.connect(ctx.destination);
+
+    // 4 crisp tick-tock wood clicks (0s, 0.55s, 1.1s, 1.65s)
+    [0, 0.55, 1.1, 1.65].forEach((offset, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(i % 2 === 0 ? 1150 : 860, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(220, now + offset + 0.045);
+      g.gain.setValueAtTime(0.28, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.06);
+      osc.connect(g);
+      g.connect(dry);
+      g.connect(convolver);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.07);
+    });
+
+    // Reverberant brass clock bell strike at 2.1s
+    [440, 880, 1318.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + 2.05);
+      g.gain.setValueAtTime(0.22 / (idx + 1), now + 2.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 4.3);
+      osc.connect(g);
+      g.connect(dry);
+      g.connect(convolver);
+      osc.start(now + 2.05);
+      osc.stop(now + 4.4);
+    });
+  }
+
+  window.TaskSoundscape = {
+    playTaskSound,
+    stopTaskSound,
+    playReverbClockReminder
+  };
+})();

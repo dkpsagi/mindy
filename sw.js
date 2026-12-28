@@ -1,9 +1,10 @@
-const CACHE_NAME = 'mindy-v28';
+const CACHE_NAME = 'mindy-v29';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './motion.js',
+  './soundscape.js',
   './app.js',
   './vendor/three.module.min.js',
   './manifest.json',

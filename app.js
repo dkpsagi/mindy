@@ -79,10 +79,15 @@
     syncModal: document.getElementById('sync-modal'),
     closeSyncBtn: document.getElementById('close-sync-btn'),
     syncAllBtn: document.getElementById('sync-all-btn'),
-    connGmailIcs: document.getElementById('conn-gmail-ics'),
-    connOutlookIcs: document.getElementById('conn-outlook-ics'),
-    connZoomIcs: document.getElementById('conn-zoom-ics'),
-    connIcloudIcs: document.getElementById('conn-icloud-ics'),
+    syncStatusLine: document.getElementById('sync-status-line'),
+    signinGmailBtn: document.getElementById('signin-gmail-btn'),
+    fetchGmailBtn: document.getElementById('fetch-gmail-btn'),
+    signinOutlookBtn: document.getElementById('signin-outlook-btn'),
+    fetchOutlookBtn: document.getElementById('fetch-outlook-btn'),
+    signinZoomBtn: document.getElementById('signin-zoom-btn'),
+    fetchZoomBtn: document.getElementById('fetch-zoom-btn'),
+    signinIcloudBtn: document.getElementById('signin-icloud-btn'),
+    fetchIcloudBtn: document.getElementById('fetch-icloud-btn'),
     badgeGmail: document.getElementById('badge-gmail'),
     badgeOutlook: document.getElementById('badge-outlook'),
     badgeZoom: document.getElementById('badge-zoom'),
@@ -301,6 +306,10 @@
     els.armOverlay.classList.add('hidden');
     requestWakeLock();
     playChime('success');
+    const focus = pickFocusTask(new Date());
+    if (focus && window.TaskSoundscape) {
+      window.TaskSoundscape.playTaskSound(focus.id, 30, audioCtx);
+    }
     render();
   }
 
@@ -913,6 +922,7 @@
     }
     delete state.snoozedUntil[taskId];
     if (state.skipped) delete state.skipped[taskId];
+    if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     const allCleared = pickFocusTask(new Date()) === null;
     playChime(allCleared ? 'celebrate' : 'success');
@@ -947,7 +957,7 @@
     if (!state.skipped) state.skipped = {};
     state.skipped[taskId] = today;
     delete state.snoozedUntil[taskId];
-    if (state.skipped) delete state.skipped[taskId];
+    if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     const task = state.tasks.find((t) => t.id === taskId);
     if (task) showToast(`Skipped ${task.name} for today`);
@@ -973,6 +983,7 @@
 
   function snoozeTask(taskId, minutes = 15) {
     state.snoozedUntil[taskId] = Date.now() + minutes * 60 * 1000;
+    if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     showToast(`Snoozed ${minutes}m`);
     render();
@@ -1060,21 +1071,28 @@
       const dueDate = parseTimeToday(task.time);
       const diffMin = (now.getTime() - dueDate.getTime()) / 60000;
 
-      // Tier 1: Due now (0 to 14 mins)
+      // Tier 1: Task starts now (0 to 14 mins) -> 30s background soundscape + gentle narration
       if (diffMin >= 0 && diffMin < 15 && state.alertedForCycle[task.id] !== today) {
         state.alertedForCycle[task.id] = today;
         saveState();
         playChime('alert');
+        if (window.TaskSoundscape) {
+          window.TaskSoundscape.playTaskSound(task.id, 30, audioCtx);
+        }
         setTimeout(() => speakReminder(`Time to ${task.name}`), 750);
         break;
       }
 
-      // Tier 2: Gentle 15-min follow-up nudge
+      // Tier 2: Not picked up after 15 mins -> Reverberant Clock Sound + gentle reminder
       if (state.settings.nudgeEnabled && diffMin >= 15 && state.nudgedForCycle[task.id] !== today) {
         state.nudgedForCycle[task.id] = today;
         saveState();
-        playChime('alert');
-        setTimeout(() => speakReminder(`Gentle reminder: ${task.name}`), 750);
+        if (window.TaskSoundscape) {
+          window.TaskSoundscape.playReverbClockReminder(audioCtx);
+        } else {
+          playChime('alert');
+        }
+        setTimeout(() => speakReminder(`Clock reminder: ${task.name} is waiting for you.`), 2200);
         break;
       }
     }
@@ -1492,21 +1510,98 @@
     return Array.from(new Set(combined));
   }
 
+  const PLATFORMS = [
+    { key: 'gmail', label: 'Gmail & Google Meet', loginUrl: 'https://mail.google.com', icsKey: 'gmailIcs', badge: () => els.badgeGmail },
+    { key: 'outlook', label: 'Outlook & MS Teams', loginUrl: 'https://outlook.live.com/mail/', icsKey: 'outlookIcs', badge: () => els.badgeOutlook },
+    { key: 'zoom', label: 'Zoom', loginUrl: 'https://zoom.us/signin', icsKey: 'zoomIcs', badge: () => els.badgeZoom },
+    { key: 'icloud', label: 'Apple iCloud', loginUrl: 'https://www.icloud.com/calendar', icsKey: 'icloudIcs', badge: () => els.badgeIcloud }
+  ];
+
   function renderSyncModal() {
     const conn = state.connections || {};
-    const pairs = [
-      [els.connGmailIcs, els.badgeGmail, conn.gmailIcs],
-      [els.connOutlookIcs, els.badgeOutlook, conn.outlookIcs],
-      [els.connZoomIcs, els.badgeZoom, conn.zoomIcs],
-      [els.connIcloudIcs, els.badgeIcloud, conn.icloudIcs]
-    ];
-    for (const [input, badge, val] of pairs) {
-      if (input) input.value = val || '';
-      if (badge) {
-        const ok = Boolean((val || '').trim());
-        badge.textContent = ok ? 'Connected' : 'Not set';
-        badge.className = 'platform-status' + (ok ? ' is-connected' : '');
+    for (const p of PLATFORMS) {
+      const badge = p.badge();
+      if (!badge) continue;
+      const signed = Boolean(conn[p.key + 'SignedIn'] || conn[p.icsKey]);
+      badge.textContent = signed ? 'Signed In' : 'Not signed in';
+      badge.className = 'platform-status' + (signed ? ' is-connected' : '');
+    }
+  }
+
+  function signInPlatform(key) {
+    const p = PLATFORMS.find((x) => x.key === key);
+    if (!p) return;
+    if (!state.connections) state.connections = {};
+    state.connections[key + 'SignedIn'] = true;
+    saveState();
+    renderSyncModal();
+    window.open(p.loginUrl, '_blank', 'noopener');
+    if (els.syncStatusLine) {
+      els.syncStatusLine.textContent = `Opened ${p.label} sign-in. Once signed in, tap Fetch or paste an invite below.`;
+    }
+  }
+
+  async function fetchPlatformOne(key) {
+    const p = PLATFORMS.find((x) => x.key === key);
+    if (!p) return 0;
+    const conn = state.connections || {};
+    if (els.syncStatusLine) els.syncStatusLine.textContent = `Fetching ${p.label}…`;
+    const url = conn[p.icsKey];
+    if (url) {
+      const res = await fetch('/api/sync-calendar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: [url] })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const events = Array.isArray(data.events) ? data.events : [];
+        let added = 0;
+        for (const ev of events) {
+          if (!state.tasks.some((t) => t.id === ev.id)) {
+            state.tasks.push({
+              id: ev.id,
+              name: ev.name,
+              emoji: ev.emoji || '📅',
+              type: 'oneoff',
+              onlyDate: ev.onlyDate || getAnchorDay(),
+              time: ev.time || '10:00',
+              important: Boolean(ev.important),
+              hasTimer: false
+            });
+            added++;
+          }
+        }
+        if (added > 0) {
+          saveState();
+          render();
+        }
+        if (els.syncStatusLine) els.syncStatusLine.textContent = `${p.label}: synced ${added} new event(s).`;
+        return added;
       }
+    }
+    if (!conn[key + 'SignedIn']) {
+      signInPlatform(key);
+      return 0;
+    }
+    if (els.syncStatusLine) {
+      els.syncStatusLine.textContent = `${p.label} is open—paste any copied invite below or add your OAuth/calendar link in Settings to auto-pull.`;
+    }
+    return 0;
+  }
+
+  async function fetchAllSequential() {
+    let total = 0;
+    for (const p of PLATFORMS) {
+      const conn = state.connections || {};
+      if (conn[p.key + 'SignedIn'] || conn[p.icsKey]) {
+        total += await fetchPlatformOne(p.key);
+      }
+    }
+    if (total > 0) {
+      voiceRespond(`Fetched ${total} new event${total > 1 ? 's' : ''} across your accounts.`);
+    } else if (els.syncStatusLine) {
+      els.syncStatusLine.textContent = 'Checked all connected accounts.';
     }
   }
 
@@ -1639,13 +1734,20 @@
       armAudio();
     } else {
       soundArmed = false;
+      if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
       render();
     }
   });
   els.testSoundBtn.addEventListener('click', () => {
     if (!soundArmed) armAudio();
-    playChime('alert');
-    speakReminder('Audio reminder test. You are ready to go.');
+    const focus = pickFocusTask(new Date());
+    if (window.TaskSoundscape) {
+      window.TaskSoundscape.playReverbClockReminder(audioCtx);
+      setTimeout(() => {
+        window.TaskSoundscape.playTaskSound(focus ? focus.id : 'bath', 30, audioCtx);
+      }, 2600);
+    }
+    speakReminder('Testing reverb clock reminder and thirty second task soundscape.');
   });
   els.focusTimerStop.addEventListener('click', stopFocusTimer);
   els.settingsBtn.addEventListener('click', openSettings);
@@ -1660,31 +1762,17 @@
   if (els.closeSyncBtn) {
     els.closeSyncBtn.addEventListener('click', () => els.syncModal.classList.add('hidden'));
   }
-  const bindConnInput = (inputEl, key) => {
-    if (!inputEl) return;
-    inputEl.addEventListener('change', (e) => {
-      if (!state.connections) state.connections = {};
-      state.connections[key] = e.target.value.trim();
-      saveState();
-      renderSyncModal();
-    });
-  };
-  bindConnInput(els.connGmailIcs, 'gmailIcs');
-  bindConnInput(els.connOutlookIcs, 'outlookIcs');
-  bindConnInput(els.connZoomIcs, 'zoomIcs');
-  bindConnInput(els.connIcloudIcs, 'icloudIcs');
+  if (els.signinGmailBtn) els.signinGmailBtn.addEventListener('click', () => signInPlatform('gmail'));
+  if (els.fetchGmailBtn) els.fetchGmailBtn.addEventListener('click', () => fetchPlatformOne('gmail'));
+  if (els.signinOutlookBtn) els.signinOutlookBtn.addEventListener('click', () => signInPlatform('outlook'));
+  if (els.fetchOutlookBtn) els.fetchOutlookBtn.addEventListener('click', () => fetchPlatformOne('outlook'));
+  if (els.signinZoomBtn) els.signinZoomBtn.addEventListener('click', () => signInPlatform('zoom'));
+  if (els.fetchZoomBtn) els.fetchZoomBtn.addEventListener('click', () => fetchPlatformOne('zoom'));
+  if (els.signinIcloudBtn) els.signinIcloudBtn.addEventListener('click', () => signInPlatform('icloud'));
+  if (els.fetchIcloudBtn) els.fetchIcloudBtn.addEventListener('click', () => fetchPlatformOne('icloud'));
 
   if (els.syncAllBtn) {
-    els.syncAllBtn.addEventListener('click', () => {
-      if (!state.connections) state.connections = {};
-      if (els.connGmailIcs) state.connections.gmailIcs = els.connGmailIcs.value.trim();
-      if (els.connOutlookIcs) state.connections.outlookIcs = els.connOutlookIcs.value.trim();
-      if (els.connZoomIcs) state.connections.zoomIcs = els.connZoomIcs.value.trim();
-      if (els.connIcloudIcs) state.connections.icloudIcs = els.connIcloudIcs.value.trim();
-      saveState();
-      renderSyncModal();
-      syncCalendars(true);
-    });
+    els.syncAllBtn.addEventListener('click', () => fetchAllSequential());
   }
   if (els.syncInviteBtn && els.syncInvitePaste) {
     els.syncInviteBtn.addEventListener('click', async () => {

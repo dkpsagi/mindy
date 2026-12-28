@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=28" />
+  <link rel="stylesheet" href="./styles.css?v=29" />
 </head>
 <body>
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -134,60 +134,66 @@
   <div id="sync-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-sheet stats-sheet">
       <div class="modal-header">
-        <h2>🔗 Connections &amp; Sync</h2>
+        <h2>🔗 Accounts &amp; Auto-Fetch</h2>
         <button id="close-sync-btn" class="icon-btn">✕</button>
       </div>
       <div class="modal-body">
         <div class="sync-banner-actions">
-          <button id="sync-all-btn" class="btn-done" type="button">🔄 Fetch &amp; Sync All Platforms</button>
+          <button id="sync-all-btn" class="btn-done" type="button">🔄 Fetch All Connected (One by One)</button>
         </div>
+        <div id="sync-status-line" class="setting-desc">Sign in to each account, then tap Fetch to pull interviews, meetings &amp; appointments.</div>
 
         <div class="platform-grid">
           <div class="platform-card">
             <div class="platform-head">
               <span class="platform-name">📧 Gmail &amp; Google Meet</span>
-              <span id="badge-gmail" class="platform-status">Not set</span>
+              <span id="badge-gmail" class="platform-status">Not signed in</span>
             </div>
-            <input type="url" id="conn-gmail-ics" class="text-input" placeholder="Paste Google Calendar .ics secret link..." />
+            <div class="platform-actions">
+              <button id="signin-gmail-btn" class="btn-ghost btn-sm" type="button">Sign In</button>
+              <button id="fetch-gmail-btn" class="btn-primary btn-sm" type="button">Fetch</button>
+            </div>
           </div>
 
           <div class="platform-card">
             <div class="platform-head">
               <span class="platform-name">💼 Outlook &amp; MS Teams</span>
-              <span id="badge-outlook" class="platform-status">Not set</span>
+              <span id="badge-outlook" class="platform-status">Not signed in</span>
             </div>
-            <input type="url" id="conn-outlook-ics" class="text-input" placeholder="Paste Outlook / Teams .ics link..." />
+            <div class="platform-actions">
+              <button id="signin-outlook-btn" class="btn-ghost btn-sm" type="button">Sign In</button>
+              <button id="fetch-outlook-btn" class="btn-primary btn-sm" type="button">Fetch</button>
+            </div>
           </div>
 
           <div class="platform-card">
             <div class="platform-head">
               <span class="platform-name">📹 Zoom &amp; Webinars</span>
-              <span id="badge-zoom" class="platform-status">Not set</span>
+              <span id="badge-zoom" class="platform-status">Not signed in</span>
             </div>
-            <input type="url" id="conn-zoom-ics" class="text-input" placeholder="Paste Zoom calendar .ics link..." />
+            <div class="platform-actions">
+              <button id="signin-zoom-btn" class="btn-ghost btn-sm" type="button">Sign In</button>
+              <button id="fetch-zoom-btn" class="btn-primary btn-sm" type="button">Fetch</button>
+            </div>
           </div>
 
           <div class="platform-card">
             <div class="platform-head">
-              <span class="platform-name">🍎 iCloud / Other Feeds</span>
-              <span id="badge-icloud" class="platform-status">Not set</span>
+              <span class="platform-name">🍎 Apple iCloud</span>
+              <span id="badge-icloud" class="platform-status">Not signed in</span>
             </div>
-            <input type="url" id="conn-icloud-ics" class="text-input" placeholder="Paste iCloud / CalDAV .ics link..." />
+            <div class="platform-actions">
+              <button id="signin-icloud-btn" class="btn-ghost btn-sm" type="button">Sign In</button>
+              <button id="fetch-icloud-btn" class="btn-primary btn-sm" type="button">Fetch</button>
+            </div>
           </div>
         </div>
 
         <div class="setting-divider"></div>
         <div class="setting-col">
-          <div class="setting-title">✉️ Scan Any Email, Invite, or Link</div>
-          <div class="setting-desc">Paste a Gmail/Outlook invite, Zoom/Meet/Teams message, or appointment text to extract and schedule it</div>
-          <textarea id="sync-invite-paste" class="text-input text-area" rows="3" placeholder="Paste email or Zoom / Meet / Teams invite here..."></textarea>
-          <button id="sync-invite-btn" class="btn-primary btn-sm" type="button">✨ Extract &amp; Add to Schedule</button>
-        </div>
-
-        <div class="setting-divider"></div>
-        <div class="setting-col">
-          <div class="setting-title">📱 Auto-Sync iPhone Emails (Shortcuts Webhook)</div>
-          <div class="setting-desc">In iPhone Shortcuts → Automation → Email, POST subject &amp; body to: <code>https://mindy-ten.vercel.app/api/parse-email</code></div>
+          <div class="setting-title">✉️ Quick Invite / Email Scan</div>
+          <textarea id="sync-invite-paste" class="text-input text-area" rows="2" placeholder="Paste any copied email, Zoom, Meet, or Teams invite..."></textarea>
+          <button id="sync-invite-btn" class="btn-ghost btn-sm" type="button">✨ Extract &amp; Add to Schedule</button>
         </div>
       </div>
     </div>
@@ -288,7 +294,7 @@
           <input type="checkbox" id="opt-quiet" class="toggle" />
         </div>
 
-        <button id="test-sound-btn" class="btn-ghost" type="button">🔔 Test Chime &amp; Voice</button>
+        <button id="test-sound-btn" class="btn-ghost" type="button">🔔 Test Chime, Task Sound &amp; Clock</button>
 
         <div class="setting-divider"></div>
         <div class="setting-col">
@@ -329,7 +335,8 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./motion.js?v=28"></script>
-  <script src="./app.js?v=28"></script>
+  <script type="module" src="./motion.js?v=29"></script>
+  <script src="./soundscape.js?v=29"></script>
+  <script src="./app.js?v=29"></script>
 </body>
 </html>
