@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=26" />
+  <link rel="stylesheet" href="./styles.css?v=27" />
 </head>
 <body>
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -104,6 +104,7 @@
         </button>
         <div class="control-bar-icons">
           <button id="sound-pill" class="icon-btn" title="Mute / Unmute" aria-label="Toggle Sound">🔊</button>
+          <button id="lists-btn" class="icon-btn" title="Grocery &amp; Checklist" aria-label="Grocery &amp; Checklist">🛒</button>
           <button id="stats-btn" class="icon-btn" title="Calendar &amp; Activity Tracker" aria-label="Activity Stats">📅</button>
           <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
         </div>
@@ -126,6 +127,26 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Grocery, Shopping & Checklist Modal -->
+  <div id="lists-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>🛒 Grocery &amp; Checklist</h2>
+        <button id="close-lists-btn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="grocery-add-row">
+          <input type="text" id="grocery-input" class="text-input" placeholder="Add milk, eggs, or checklist item..." />
+          <button id="grocery-add-btn" class="btn-done btn-sm" type="button">+ Add</button>
+        </div>
+        <div id="grocery-list" class="task-list"></div>
+        <div class="modal-footer-actions">
+          <button id="grocery-clear-btn" class="btn-ghost" type="button">Clear Checked</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- 2027 Activity Stats Modal -->
@@ -207,6 +228,22 @@
 
         <div class="setting-divider"></div>
         <div class="setting-col">
+          <div class="setting-title">Sync Calendars (Google / iCloud / Outlook)</div>
+          <div class="setting-desc">Paste secret .ics calendar URLs (one per line) to auto-detect meetings &amp; interviews</div>
+          <textarea id="opt-cal-urls" class="text-input text-area" rows="3" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></textarea>
+          <button id="sync-cal-btn" class="btn-ghost btn-sm" type="button">🔄 Sync Calendars Now</button>
+        </div>
+
+        <div class="setting-divider"></div>
+        <div class="setting-col">
+          <div class="setting-title">Detect Meeting / Interview from Email</div>
+          <div class="setting-desc">Paste an email invite snippet to add it automatically</div>
+          <textarea id="opt-email-paste" class="text-input text-area" rows="2" placeholder="Subject: Frontend Interview tomorrow at 2:30 PM..."></textarea>
+          <button id="parse-email-btn" class="btn-ghost btn-sm" type="button">✉️ Scan Email &amp; Add Task</button>
+        </div>
+
+        <div class="setting-divider"></div>
+        <div class="setting-col">
           <div class="setting-title">Custom Gemini Key (Optional)</div>
           <div class="setting-desc">Server key is already active; only needed to override</div>
           <input type="password" id="opt-gemini-key" class="text-input" placeholder="AIza..." autocomplete="off" />
@@ -228,7 +265,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./motion.js?v=26"></script>
-  <script src="./app.js?v=26"></script>
+  <script type="module" src="./motion.js?v=27"></script>
+  <script src="./app.js?v=27"></script>
 </body>
 </html>

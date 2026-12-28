@@ -22,6 +22,8 @@
     alertedForCycle: {}, // { [taskId]: "YYYY-MM-DD" }
     nudgedForCycle: {},  // { [taskId]: "YYYY-MM-DD" }
     brainDump: [],       // [{ text: string, ts: number }]
+    groceries: [],       // [{ id: string, name: string, done: boolean }]
+    calendarUrls: [],    // ["https://.../basic.ics"]
     lowEnergyDay: null,  // "YYYY-MM-DD" when minimum-day mode is active
     eveningRecapDay: null, // "YYYY-MM-DD" when 21:30 wins recap already spoke
     settings: {
@@ -67,6 +69,13 @@
     testSoundBtn: document.getElementById('test-sound-btn'),
     settingsBtn: document.getElementById('settings-btn'),
     statsBtn: document.getElementById('stats-btn'),
+    listsBtn: document.getElementById('lists-btn'),
+    listsModal: document.getElementById('lists-modal'),
+    closeListsBtn: document.getElementById('close-lists-btn'),
+    groceryInput: document.getElementById('grocery-input'),
+    groceryAddBtn: document.getElementById('grocery-add-btn'),
+    groceryList: document.getElementById('grocery-list'),
+    groceryClearBtn: document.getElementById('grocery-clear-btn'),
     statsModal: document.getElementById('stats-modal'),
     closeStatsBtn: document.getElementById('close-stats-btn'),
     kpiTotal: document.getElementById('kpi-total'),
@@ -107,6 +116,10 @@
     optNudge: document.getElementById('opt-nudge'),
     optQuiet: document.getElementById('opt-quiet'),
     optGeminiKey: document.getElementById('opt-gemini-key'),
+    optCalUrls: document.getElementById('opt-cal-urls'),
+    syncCalBtn: document.getElementById('sync-cal-btn'),
+    optEmailPaste: document.getElementById('opt-email-paste'),
+    parseEmailBtn: document.getElementById('parse-email-btn'),
     scheduleEditor: document.getElementById('schedule-editor'),
     resetTodayBtn: document.getElementById('reset-today-btn'),
     resetAllBtn: document.getElementById('reset-all-btn'),
@@ -138,6 +151,8 @@
         nudgedForCycle: parsed.nudgedForCycle && typeof parsed.nudgedForCycle === 'object' ? parsed.nudgedForCycle : {},
         historyLog: Array.isArray(parsed.historyLog) ? parsed.historyLog : [],
         brainDump: Array.isArray(parsed.brainDump) ? parsed.brainDump : [],
+        groceries: Array.isArray(parsed.groceries) ? parsed.groceries : [],
+        calendarUrls: Array.isArray(parsed.calendarUrls) ? parsed.calendarUrls : [],
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
       };
       // Sync default task list once to the 7 confirmed defaults while keeping custom tasks & history
@@ -534,7 +549,33 @@
 
     const matchedTask = findTaskFromSpeech(cmd);
 
-    // 0a. Background Brain Dump ("note: ...", "park thought ...", "read my notes")
+    // 0a. Grocery / Shopping List & Background Brain Dump
+    const groceryAddMatch = cmd.match(/(?:add|put)\s+(.+?)\s+(?:to|on)\s+(?:my\s+)?(?:grocery|shopping|checklist|groceries)/i);
+    if (groceryAddMatch && groceryAddMatch[1]) {
+      const items = groceryAddMatch[1].split(/,| and /i).map((s) => s.trim()).filter(Boolean);
+      if (!Array.isArray(state.groceries)) state.groceries = [];
+      items.forEach((name) => {
+        state.groceries.push({ id: 'g_' + Date.now() + Math.random().toString(36).slice(2, 5), name, done: false });
+      });
+      saveState();
+      renderGroceries();
+      voiceRespond(`Added ${items.join(', ')} to your grocery list.`);
+      return;
+    }
+    if (cmd.includes('read') && (cmd.includes('grocery') || cmd.includes('shopping') || cmd.includes('checklist'))) {
+      const left = (state.groceries || []).filter((g) => !g.done);
+      if (left.length === 0) {
+        voiceRespond('Your grocery and shopping list is empty.');
+      } else {
+        voiceRespond(`On your shopping list: ${left.map((g) => g.name).join(', ')}.`);
+      }
+      return;
+    }
+    if (cmd.includes('sync calendar') || cmd.includes('check calendar')) {
+      syncCalendars(true);
+      return;
+    }
+
     if (cmd.includes('read my notes') || cmd.includes('what did i park') || cmd.includes('my notes')) {
       const notes = Array.isArray(state.brainDump) ? state.brainDump : [];
       if (notes.length === 0) {
@@ -1391,11 +1432,125 @@
     }
   }
 
+  function renderGroceries() {
+    if (!els.groceryList) return;
+    const list = Array.isArray(state.groceries) ? state.groceries : [];
+    els.groceryList.innerHTML = '';
+    if (list.length === 0) {
+      els.groceryList.innerHTML = '<div class="setting-desc">No items yet — add groceries or say "Add milk to grocery list".</div>';
+      return;
+    }
+    for (const g of list) {
+      const row = document.createElement('div');
+      row.className = 'task-item' + (g.done ? ' is-done' : '');
+      row.innerHTML = `
+        <div class="task-check">${g.done ? '✓' : ''}</div>
+        <div class="task-emoji">🛒</div>
+        <div class="task-info">
+          <div class="task-name">${escapeHtml(g.name)}</div>
+        </div>
+      `;
+      row.addEventListener('click', () => {
+        g.done = !g.done;
+        saveState();
+        renderGroceries();
+      });
+      els.groceryList.appendChild(row);
+    }
+  }
+
+  async function syncCalendars(announce = false) {
+    const urls = Array.isArray(state.calendarUrls) ? state.calendarUrls.filter(Boolean) : [];
+    if (urls.length === 0) {
+      if (announce) voiceRespond('Add a Google, iCloud, or Outlook calendar link in Settings first.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/sync-calendar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const events = Array.isArray(data.events) ? data.events : [];
+      let added = 0;
+      for (const ev of events) {
+        if (!state.tasks.some((t) => t.id === ev.id)) {
+          state.tasks.push({
+            id: ev.id,
+            name: ev.name,
+            emoji: ev.emoji || '📅',
+            type: 'oneoff',
+            onlyDate: ev.onlyDate || getAnchorDay(),
+            time: ev.time || '10:00',
+            important: Boolean(ev.important),
+            hasTimer: false
+          });
+          added++;
+        }
+      }
+      if (added > 0) {
+        saveState();
+        render();
+      }
+      if (announce) {
+        voiceRespond(added > 0 ? `Synced ${added} new event${added > 1 ? 's' : ''} from your calendars.` : 'Your calendars are up to date.');
+      } else if (added > 0) {
+        showToast(`📅 Synced ${added} calendar event(s)`);
+      }
+    } catch {
+      if (announce) showToast('Calendar sync failed');
+    }
+  }
+
+  async function parseEmailText(rawText) {
+    const text = (rawText || '').trim();
+    if (!text) return;
+    try {
+      const res = await fetch('/api/parse-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: text, nowIso: new Date().toLocaleString() })
+      });
+      if (!res.ok) {
+        showToast('Could not parse email');
+        return;
+      }
+      const data = await res.json();
+      const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+      const groceries = Array.isArray(data.groceries) ? data.groceries : [];
+      tasks.forEach((t) => {
+        state.tasks.push({
+          id: 'mail_' + Date.now() + Math.random().toString(36).slice(2, 5),
+          name: t.name,
+          emoji: t.emoji || '🎯',
+          type: 'oneoff',
+          onlyDate: getAnchorDay(),
+          time: t.time || '10:00',
+          important: true,
+          hasTimer: false
+        });
+      });
+      groceries.forEach((name) => {
+        if (!Array.isArray(state.groceries)) state.groceries = [];
+        state.groceries.push({ id: 'g_' + Date.now() + Math.random().toString(36).slice(2, 5), name, done: false });
+      });
+      saveState();
+      render();
+      renderGroceries();
+      showToast(tasks.length || groceries.length ? `Added ${tasks.length} task(s) & ${groceries.length} item(s)` : 'No meetings or items detected');
+    } catch {
+      showToast('Email scan failed');
+    }
+  }
+
   function openSettings() {
     els.optVoice.checked = state.settings.voiceEnabled;
     els.optNudge.checked = state.settings.nudgeEnabled;
     els.optQuiet.checked = state.settings.quietHoursEnabled;
     if (els.optGeminiKey) els.optGeminiKey.value = state.settings.geminiKey || '';
+    if (els.optCalUrls) els.optCalUrls.value = (state.calendarUrls || []).join('\n');
 
     els.scheduleEditor.innerHTML = '';
     for (const task of state.tasks) {
@@ -1445,6 +1600,36 @@
   els.settingsBtn.addEventListener('click', openSettings);
   els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
 
+  if (els.listsBtn) {
+    els.listsBtn.addEventListener('click', () => {
+      renderGroceries();
+      els.listsModal.classList.remove('hidden');
+    });
+  }
+  if (els.closeListsBtn) {
+    els.closeListsBtn.addEventListener('click', () => els.listsModal.classList.add('hidden'));
+  }
+  if (els.groceryAddBtn && els.groceryInput) {
+    const addGroc = () => {
+      const val = els.groceryInput.value.trim();
+      if (!val) return;
+      if (!Array.isArray(state.groceries)) state.groceries = [];
+      state.groceries.push({ id: 'g_' + Date.now(), name: val, done: false });
+      els.groceryInput.value = '';
+      saveState();
+      renderGroceries();
+    };
+    els.groceryAddBtn.addEventListener('click', addGroc);
+    els.groceryInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') addGroc(); });
+  }
+  if (els.groceryClearBtn) {
+    els.groceryClearBtn.addEventListener('click', () => {
+      state.groceries = (state.groceries || []).filter((g) => !g.done);
+      saveState();
+      renderGroceries();
+    });
+  }
+
   if (els.statsBtn) {
     els.statsBtn.addEventListener('click', () => {
       renderStatsModal();
@@ -1476,6 +1661,28 @@
     saveState();
     render();
   });
+  if (els.optCalUrls) {
+    els.optCalUrls.addEventListener('change', (e) => {
+      state.calendarUrls = e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      saveState();
+    });
+  }
+  if (els.syncCalBtn) {
+    els.syncCalBtn.addEventListener('click', () => {
+      if (els.optCalUrls) {
+        state.calendarUrls = els.optCalUrls.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        saveState();
+      }
+      syncCalendars(true);
+    });
+  }
+  if (els.parseEmailBtn && els.optEmailPaste) {
+    els.parseEmailBtn.addEventListener('click', async () => {
+      await parseEmailText(els.optEmailPaste.value);
+      els.optEmailPaste.value = '';
+    });
+  }
+
   if (els.optGeminiKey) {
     els.optGeminiKey.addEventListener('change', (e) => {
       state.settings.geminiKey = e.target.value.trim();
@@ -1528,12 +1735,14 @@
   }
   mountMotionWhenReady();
 
-  // Tick every 5 seconds & run smooth RAF marquee
+  // Tick every 5 seconds, run smooth RAF marquee, & auto-sync calendars every 10 min
   render();
+  syncCalendars(false);
   requestAnimationFrame(tickMarquee);
   setInterval(() => {
     const now = new Date();
     render();
     checkAlerts(now);
   }, 5000);
+  setInterval(() => syncCalendars(false), 10 * 60 * 1000);
 })();
