@@ -905,6 +905,23 @@
     showToast._t = setTimeout(() => els.toast.classList.add('hidden'), 2600);
   }
 
+  let nextTaskSoundTimer = null;
+
+  function scheduleNextTaskSound(delayMs = 850) {
+    clearTimeout(nextTaskSoundTimer);
+    if (!soundArmed || isQuietHours() || !window.TaskSoundscape) return;
+    const nextFocus = pickFocusTask(new Date());
+    if (!nextFocus) return;
+    const targetId = nextFocus.id;
+    nextTaskSoundTimer = setTimeout(() => {
+      if (!soundArmed || isQuietHours() || !window.TaskSoundscape) return;
+      const current = pickFocusTask(new Date());
+      if (current && current.id === targetId) {
+        window.TaskSoundscape.playTaskSound(current.id, 30, audioCtx);
+      }
+    }, Math.max(0, delayMs));
+  }
+
   function markTaskDone(taskId) {
     const today = getAnchorDay();
     const task = state.tasks.find((t) => t.id === taskId);
@@ -922,6 +939,7 @@
     }
     delete state.snoozedUntil[taskId];
     if (state.skipped) delete state.skipped[taskId];
+    clearTimeout(nextTaskSoundTimer);
     if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     const allCleared = pickFocusTask(new Date()) === null;
@@ -939,9 +957,11 @@
       showToast(`✓ ${task.name} done!`);
     }
     render();
+    if (!allCleared) scheduleNextTaskSound(850);
   }
 
   function unmarkTaskDone(taskId) {
+    const prevFocus = pickFocusTask(new Date());
     const today = getAnchorDay();
     delete state.completions[taskId];
     delete state.lastDoneTs[taskId];
@@ -950,6 +970,10 @@
     }
     saveState();
     render();
+    const nextFocus = pickFocusTask(new Date());
+    if (nextFocus && (!prevFocus || nextFocus.id !== prevFocus.id)) {
+      scheduleNextTaskSound(250);
+    }
   }
 
   function skipTask(taskId) {
@@ -957,21 +981,28 @@
     if (!state.skipped) state.skipped = {};
     state.skipped[taskId] = today;
     delete state.snoozedUntil[taskId];
+    clearTimeout(nextTaskSoundTimer);
     if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     const task = state.tasks.find((t) => t.id === taskId);
     if (task) showToast(`Skipped ${task.name} for today`);
     render();
+    scheduleNextTaskSound(250);
   }
 
   function toggleTask(taskId) {
     const task = state.tasks.find((t) => t.id === taskId);
     if (!task) return;
     if (isTaskSkippedToday(task)) {
+      const prevFocus = pickFocusTask(new Date());
       delete state.skipped[taskId];
       saveState();
       showToast(`Restored ${task.name}`);
       render();
+      const nextFocus = pickFocusTask(new Date());
+      if (nextFocus && (!prevFocus || nextFocus.id !== prevFocus.id)) {
+        scheduleNextTaskSound(250);
+      }
       return;
     }
     if (isTaskDoneForCycle(task)) {
@@ -983,10 +1014,12 @@
 
   function snoozeTask(taskId, minutes = 15) {
     state.snoozedUntil[taskId] = Date.now() + minutes * 60 * 1000;
+    clearTimeout(nextTaskSoundTimer);
     if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     showToast(`Snoozed ${minutes}m`);
     render();
+    scheduleNextTaskSound(250);
   }
 
   function startAmbientSound() {
