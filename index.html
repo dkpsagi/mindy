@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=27" />
+  <link rel="stylesheet" href="./styles.css?v=28" />
 </head>
 <body>
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -104,6 +104,7 @@
         </button>
         <div class="control-bar-icons">
           <button id="sound-pill" class="icon-btn" title="Mute / Unmute" aria-label="Toggle Sound">🔊</button>
+          <button id="sync-hub-btn" class="icon-btn" title="Connections &amp; Sync" aria-label="Connections and Sync">🔗</button>
           <button id="lists-btn" class="icon-btn" title="Grocery &amp; Checklist" aria-label="Grocery &amp; Checklist">🛒</button>
           <button id="stats-btn" class="icon-btn" title="Calendar &amp; Activity Tracker" aria-label="Activity Stats">📅</button>
           <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings">⚙️</button>
@@ -127,6 +128,69 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Connections & Sync Hub Modal (Gmail, Zoom, Outlook, Meet, Teams) -->
+  <div id="sync-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-sheet stats-sheet">
+      <div class="modal-header">
+        <h2>🔗 Connections &amp; Sync</h2>
+        <button id="close-sync-btn" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="sync-banner-actions">
+          <button id="sync-all-btn" class="btn-done" type="button">🔄 Fetch &amp; Sync All Platforms</button>
+        </div>
+
+        <div class="platform-grid">
+          <div class="platform-card">
+            <div class="platform-head">
+              <span class="platform-name">📧 Gmail &amp; Google Meet</span>
+              <span id="badge-gmail" class="platform-status">Not set</span>
+            </div>
+            <input type="url" id="conn-gmail-ics" class="text-input" placeholder="Paste Google Calendar .ics secret link..." />
+          </div>
+
+          <div class="platform-card">
+            <div class="platform-head">
+              <span class="platform-name">💼 Outlook &amp; MS Teams</span>
+              <span id="badge-outlook" class="platform-status">Not set</span>
+            </div>
+            <input type="url" id="conn-outlook-ics" class="text-input" placeholder="Paste Outlook / Teams .ics link..." />
+          </div>
+
+          <div class="platform-card">
+            <div class="platform-head">
+              <span class="platform-name">📹 Zoom &amp; Webinars</span>
+              <span id="badge-zoom" class="platform-status">Not set</span>
+            </div>
+            <input type="url" id="conn-zoom-ics" class="text-input" placeholder="Paste Zoom calendar .ics link..." />
+          </div>
+
+          <div class="platform-card">
+            <div class="platform-head">
+              <span class="platform-name">🍎 iCloud / Other Feeds</span>
+              <span id="badge-icloud" class="platform-status">Not set</span>
+            </div>
+            <input type="url" id="conn-icloud-ics" class="text-input" placeholder="Paste iCloud / CalDAV .ics link..." />
+          </div>
+        </div>
+
+        <div class="setting-divider"></div>
+        <div class="setting-col">
+          <div class="setting-title">✉️ Scan Any Email, Invite, or Link</div>
+          <div class="setting-desc">Paste a Gmail/Outlook invite, Zoom/Meet/Teams message, or appointment text to extract and schedule it</div>
+          <textarea id="sync-invite-paste" class="text-input text-area" rows="3" placeholder="Paste email or Zoom / Meet / Teams invite here..."></textarea>
+          <button id="sync-invite-btn" class="btn-primary btn-sm" type="button">✨ Extract &amp; Add to Schedule</button>
+        </div>
+
+        <div class="setting-divider"></div>
+        <div class="setting-col">
+          <div class="setting-title">📱 Auto-Sync iPhone Emails (Shortcuts Webhook)</div>
+          <div class="setting-desc">In iPhone Shortcuts → Automation → Email, POST subject &amp; body to: <code>https://mindy-ten.vercel.app/api/parse-email</code></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Grocery, Shopping & Checklist Modal -->
@@ -265,7 +329,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./motion.js?v=27"></script>
-  <script src="./app.js?v=27"></script>
+  <script type="module" src="./motion.js?v=28"></script>
+  <script src="./app.js?v=28"></script>
 </body>
 </html>

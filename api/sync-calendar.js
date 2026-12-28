@@ -32,12 +32,14 @@ function parseEvents(icsText, nowMs, windowEndMs) {
     let dtstart = '';
     let uid = '';
     let location = '';
+    let description = '';
 
     for (const line of lines) {
       if (line.startsWith('SUMMARY')) summary = line.split(':').slice(1).join(':').trim();
       else if (line.startsWith('DTSTART')) dtstart = line.split(':').slice(1).join(':').trim();
       else if (line.startsWith('UID')) uid = line.split(':').slice(1).join(':').trim();
       else if (line.startsWith('LOCATION')) location = line.split(':').slice(1).join(':').trim();
+      else if (line.startsWith('DESCRIPTION')) description = line.split(':').slice(1).join(':').trim();
     }
 
     if (!summary || !dtstart) continue;
@@ -48,9 +50,23 @@ function parseEvents(icsText, nowMs, windowEndMs) {
     // Include events from 2 hours ago up to 24 hours ahead
     if (ts < nowMs - 2 * 3600 * 1000 || ts > windowEndMs) continue;
 
-    const lower = `${summary} ${location}`.toLowerCase();
+    const fullText = `${summary} ${location} ${description}`;
+    const lower = fullText.toLowerCase();
     const isInterview = /\b(interview|screening|technical round|hr round|hiring|recruiter|panel)\b/.test(lower);
-    const isMeeting = /\b(meeting|sync|standup|call|zoom|meet|teams|1:1|review|demo|appointment)\b/.test(lower);
+    const isAppointment = /\b(appointment|doctor|dentist|clinic|hospital|visa|salon|service)\b/.test(lower);
+    const isSync = /\b(sync|syncup|sync-up|standup|1:1|catchup)\b/.test(lower);
+    const isMeeting = /\b(meeting|call|zoom|meet|teams|review|demo|webinar)\b/.test(lower);
+
+    const platform = lower.includes('zoom.us')
+      ? 'Zoom'
+      : lower.includes('meet.google.com')
+        ? 'Google Meet'
+        : lower.includes('teams.microsoft.com')
+          ? 'Teams'
+          : 'Calendar';
+
+    const urlMatch = fullText.match(/https?:\/\/[^\s\\]+/);
+    const joinUrl = urlMatch ? urlMatch[0] : '';
 
     const hh = String(startDate.getHours()).padStart(2, '0');
     const mm = String(startDate.getMinutes()).padStart(2, '0');
@@ -61,11 +77,13 @@ function parseEvents(icsText, nowMs, windowEndMs) {
     events.push({
       id: `cal_${(uid || summary + dtstart).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40)}`,
       name: summary.replace(/\\,/g, ',').replace(/\\n/g, ' ').slice(0, 64),
-      emoji: isInterview ? '🎯' : isMeeting ? '📅' : '🗓️',
+      emoji: isInterview ? '🎯' : isAppointment ? '🏥' : isSync ? '🔄' : isMeeting ? '📅' : '🗓️',
       time: `${hh}:${mm}`,
       onlyDate: `${y}-${mo}-${day}`,
-      important: isInterview || isMeeting,
-      kind: isInterview ? 'interview' : isMeeting ? 'meeting' : 'event'
+      important: isInterview || isMeeting || isAppointment || isSync,
+      platform,
+      joinUrl,
+      kind: isInterview ? 'interview' : isAppointment ? 'appointment' : isSync ? 'syncup' : isMeeting ? 'meeting' : 'event'
     });
   }
   return events;

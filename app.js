@@ -24,6 +24,12 @@
     brainDump: [],       // [{ text: string, ts: number }]
     groceries: [],       // [{ id: string, name: string, done: boolean }]
     calendarUrls: [],    // ["https://.../basic.ics"]
+    connections: {
+      gmailIcs: '',
+      outlookIcs: '',
+      zoomIcs: '',
+      icloudIcs: ''
+    },
     lowEnergyDay: null,  // "YYYY-MM-DD" when minimum-day mode is active
     eveningRecapDay: null, // "YYYY-MM-DD" when 21:30 wins recap already spoke
     settings: {
@@ -69,6 +75,20 @@
     testSoundBtn: document.getElementById('test-sound-btn'),
     settingsBtn: document.getElementById('settings-btn'),
     statsBtn: document.getElementById('stats-btn'),
+    syncHubBtn: document.getElementById('sync-hub-btn'),
+    syncModal: document.getElementById('sync-modal'),
+    closeSyncBtn: document.getElementById('close-sync-btn'),
+    syncAllBtn: document.getElementById('sync-all-btn'),
+    connGmailIcs: document.getElementById('conn-gmail-ics'),
+    connOutlookIcs: document.getElementById('conn-outlook-ics'),
+    connZoomIcs: document.getElementById('conn-zoom-ics'),
+    connIcloudIcs: document.getElementById('conn-icloud-ics'),
+    badgeGmail: document.getElementById('badge-gmail'),
+    badgeOutlook: document.getElementById('badge-outlook'),
+    badgeZoom: document.getElementById('badge-zoom'),
+    badgeIcloud: document.getElementById('badge-icloud'),
+    syncInvitePaste: document.getElementById('sync-invite-paste'),
+    syncInviteBtn: document.getElementById('sync-invite-btn'),
     listsBtn: document.getElementById('lists-btn'),
     listsModal: document.getElementById('lists-modal'),
     closeListsBtn: document.getElementById('close-lists-btn'),
@@ -153,6 +173,7 @@
         brainDump: Array.isArray(parsed.brainDump) ? parsed.brainDump : [],
         groceries: Array.isArray(parsed.groceries) ? parsed.groceries : [],
         calendarUrls: Array.isArray(parsed.calendarUrls) ? parsed.calendarUrls : [],
+        connections: { ...DEFAULT_STATE.connections, ...(parsed.connections || {}) },
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
       };
       // Sync default task list once to the 7 confirmed defaults while keeping custom tasks & history
@@ -1459,10 +1480,40 @@
     }
   }
 
+  function getAllCalendarUrls() {
+    const conn = state.connections || {};
+    const combined = [
+      conn.gmailIcs,
+      conn.outlookIcs,
+      conn.zoomIcs,
+      conn.icloudIcs,
+      ...(Array.isArray(state.calendarUrls) ? state.calendarUrls : [])
+    ].map((u) => String(u || '').trim()).filter(Boolean);
+    return Array.from(new Set(combined));
+  }
+
+  function renderSyncModal() {
+    const conn = state.connections || {};
+    const pairs = [
+      [els.connGmailIcs, els.badgeGmail, conn.gmailIcs],
+      [els.connOutlookIcs, els.badgeOutlook, conn.outlookIcs],
+      [els.connZoomIcs, els.badgeZoom, conn.zoomIcs],
+      [els.connIcloudIcs, els.badgeIcloud, conn.icloudIcs]
+    ];
+    for (const [input, badge, val] of pairs) {
+      if (input) input.value = val || '';
+      if (badge) {
+        const ok = Boolean((val || '').trim());
+        badge.textContent = ok ? 'Connected' : 'Not set';
+        badge.className = 'platform-status' + (ok ? ' is-connected' : '');
+      }
+    }
+  }
+
   async function syncCalendars(announce = false) {
-    const urls = Array.isArray(state.calendarUrls) ? state.calendarUrls.filter(Boolean) : [];
+    const urls = getAllCalendarUrls();
     if (urls.length === 0) {
-      if (announce) voiceRespond('Add a Google, iCloud, or Outlook calendar link in Settings first.');
+      if (announce) voiceRespond('Connect a Gmail, Outlook, Zoom, or iCloud link in the Connections menu first.');
       return;
     }
     try {
@@ -1599,6 +1650,48 @@
   els.focusTimerStop.addEventListener('click', stopFocusTimer);
   els.settingsBtn.addEventListener('click', openSettings);
   els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
+
+  if (els.syncHubBtn) {
+    els.syncHubBtn.addEventListener('click', () => {
+      renderSyncModal();
+      els.syncModal.classList.remove('hidden');
+    });
+  }
+  if (els.closeSyncBtn) {
+    els.closeSyncBtn.addEventListener('click', () => els.syncModal.classList.add('hidden'));
+  }
+  const bindConnInput = (inputEl, key) => {
+    if (!inputEl) return;
+    inputEl.addEventListener('change', (e) => {
+      if (!state.connections) state.connections = {};
+      state.connections[key] = e.target.value.trim();
+      saveState();
+      renderSyncModal();
+    });
+  };
+  bindConnInput(els.connGmailIcs, 'gmailIcs');
+  bindConnInput(els.connOutlookIcs, 'outlookIcs');
+  bindConnInput(els.connZoomIcs, 'zoomIcs');
+  bindConnInput(els.connIcloudIcs, 'icloudIcs');
+
+  if (els.syncAllBtn) {
+    els.syncAllBtn.addEventListener('click', () => {
+      if (!state.connections) state.connections = {};
+      if (els.connGmailIcs) state.connections.gmailIcs = els.connGmailIcs.value.trim();
+      if (els.connOutlookIcs) state.connections.outlookIcs = els.connOutlookIcs.value.trim();
+      if (els.connZoomIcs) state.connections.zoomIcs = els.connZoomIcs.value.trim();
+      if (els.connIcloudIcs) state.connections.icloudIcs = els.connIcloudIcs.value.trim();
+      saveState();
+      renderSyncModal();
+      syncCalendars(true);
+    });
+  }
+  if (els.syncInviteBtn && els.syncInvitePaste) {
+    els.syncInviteBtn.addEventListener('click', async () => {
+      await parseEmailText(els.syncInvitePaste.value);
+      els.syncInvitePaste.value = '';
+    });
+  }
 
   if (els.listsBtn) {
     els.listsBtn.addEventListener('click', () => {
