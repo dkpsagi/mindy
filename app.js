@@ -54,7 +54,6 @@
   let voiceDebounceTimer = null;
   let lastHandledCmd = { text: '', ts: 0 };
   let agentHistory = [];
-  let showCompleted = false;
   let activeStatsPeriod = 'week';
   let lastMarqueeMsg = '';
   let marqueeOffset = 0;
@@ -128,11 +127,7 @@
     progressCount: document.getElementById('progress-count'),
     progressRingFg: document.getElementById('progress-ring-fg'),
     listPending: document.getElementById('list-pending'),
-    listCompleted: document.getElementById('list-completed'),
     pendingPill: document.getElementById('pending-pill'),
-    completedToggle: document.getElementById('completed-toggle'),
-    completedToggleLabel: document.getElementById('completed-toggle-label'),
-    completedChevron: document.getElementById('completed-chevron'),
     settingsModal: document.getElementById('settings-modal'),
     closeSettingsBtn: document.getElementById('close-settings-btn'),
     optVoice: document.getElementById('opt-voice'),
@@ -1151,12 +1146,16 @@
     const quiet = isQuietHours(now);
     els.nightDimmer.classList.toggle('hidden', !quiet);
 
-    // Sound & Voice pills
+    // Sound & Voice pills (crisp inline SVGs)
+    const SVG_SOUND = '<svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.6a9 9 0 0 1 0 12.8"/></svg>';
+    const SVG_MUTED = '<svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
+    const SVG_MOON = '<svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+
     els.soundPill.className = 'icon-btn ' + (quiet ? 'is-quiet' : soundArmed ? '' : 'is-muted');
-    els.soundPill.textContent = quiet ? '🌙' : soundArmed ? '🔊' : '🔇';
+    els.soundPill.innerHTML = quiet ? SVG_MOON : soundArmed ? SVG_SOUND : SVG_MUTED;
     if (els.voicePill) {
       els.voicePill.className = 'pill ' + (voiceListening ? 'pill-listening' : 'pill-muted');
-      els.voiceLabel.textContent = voiceListening ? '🎤 Listening' : '🎤 Off';
+      els.voiceLabel.textContent = voiceListening ? 'Listening' : 'Off';
     }
     if (els.voiceConsole) {
       els.voiceConsole.classList.toggle('hidden', !voiceListening);
@@ -1169,6 +1168,7 @@
     els.marqueeBanner.classList.remove('state-calm', 'state-due', 'state-overdue', 'state-all-done');
 
     if (!focus) {
+      document.body.dataset.state = 'all-done';
       els.nowCard.classList.add('state-all-done');
       els.marqueeBanner.classList.add('state-all-done');
       setMarqueeText('🎉 ALL TASKS COMPLETE! • YOU CRUSHED TODAY • CELEBRATE YOUR WIN!  •  ');
@@ -1186,6 +1186,7 @@
     } else {
       const status = getTaskStatus(focus, now);
       const stateClass = status === 'overdue' ? 'state-overdue' : status === 'due' ? 'state-due' : 'state-calm';
+      document.body.dataset.state = status === 'overdue' ? 'overdue' : status === 'due' ? 'due' : 'calm';
       els.nowCard.classList.add(stateClass);
       els.marqueeBanner.classList.add(stateClass);
 
@@ -1238,102 +1239,48 @@
       els.progressRingFg.style.strokeDashoffset = circumference - (pct / 100) * circumference;
     }
 
-    // Horizontal Up Next Bar: exclude active focus task (no duplicate!), sorted by scheduled start time
+    // Merged Horizontal Dock: Up Next + Completed/Resting together (excluding active focus task)
     const focusId = focus ? focus.id : null;
     const pendingTasks = state.tasks
       .filter((t) => !isTaskDoneForCycle(t) && isTaskDueToday(t) && t.id !== focusId)
       .sort((a, b) => a.time.localeCompare(b.time));
-    const completedTasks = state.tasks.filter((t) => isTaskDoneForCycle(t) || !isTaskDueToday(t));
+    const settledTasks = state.tasks
+      .filter((t) => isTaskDoneForCycle(t) || !isTaskDueToday(t))
+      .sort((a, b) => a.time.localeCompare(b.time));
 
-    els.pendingPill.textContent = `${pendingTasks.length} next`;
-    renderHorizontalBar(els.listPending, pendingTasks, now);
+    const doneCount = settledTasks.filter((t) => isTaskDoneForCycle(t)).length;
+    const restingCount = settledTasks.length - doneCount;
+    const pillParts = [];
+    if (pendingTasks.length > 0) pillParts.push(`${pendingTasks.length} next`);
+    if (doneCount > 0) pillParts.push(`${doneCount} done`);
+    if (restingCount > 0) pillParts.push(`${restingCount} resting`);
+    els.pendingPill.textContent = pillParts.length ? pillParts.join(' • ') : 'All clear';
 
-    if (completedTasks.length > 0) {
-      els.completedToggle.classList.remove('hidden');
-      els.completedToggleLabel.textContent = `Completed / Resting (${completedTasks.length})`;
-      els.completedChevron.textContent = showCompleted ? '▴' : '▾';
-      els.listCompleted.classList.toggle('hidden', !showCompleted);
-      if (showCompleted) renderList(els.listCompleted, completedTasks, now);
-    } else {
-      els.completedToggle.classList.add('hidden');
-      els.listCompleted.classList.add('hidden');
-    }
+    renderHorizontalBar(els.listPending, [...pendingTasks, ...settledTasks]);
   }
 
   function renderHorizontalBar(container, tasks) {
     container.innerHTML = '';
     if (tasks.length === 0) {
-      container.innerHTML = '<div class="setting-desc">No more tasks waiting after this.</div>';
+      container.innerHTML = '<div class="setting-desc" style="padding:6px 4px;">No other tasks today.</div>';
       return;
     }
     for (const task of tasks) {
+      const done = isTaskDoneForCycle(task);
+      const resting = !done && !isTaskDueToday(task);
       const chip = document.createElement('div');
-      chip.className = 'task-chip';
+      chip.className = 'task-chip' + (done ? ' is-done' : resting ? ' is-resting' : '');
+      const iconText = done ? '✓' : escapeHtml(task.emoji);
+      const subText = done ? 'Done' : resting ? 'Resting' : escapeHtml(task.time);
       chip.innerHTML = `
-        <span class="task-chip-emoji">${escapeHtml(task.emoji)}</span>
+        <span class="task-chip-emoji">${iconText}</span>
         <div class="task-chip-info">
           <div class="task-chip-name">${escapeHtml(task.name)}</div>
-          <div class="task-chip-time">${escapeHtml(task.time)}</div>
+          <div class="task-chip-time">${subText}</div>
         </div>
       `;
       chip.addEventListener('click', () => toggleTask(task.id));
       container.appendChild(chip);
-    }
-  }
-
-  function renderList(container, tasks, now) {
-    container.innerHTML = '';
-    for (const task of tasks) {
-      const done = isTaskDoneForCycle(task);
-      const status = getTaskStatus(task, now);
-      const item = document.createElement('div');
-      item.className = 'task-item' + (done ? ' is-done' : '');
-
-      let meta = `Scheduled ${task.time}`;
-      let tag = task.time;
-
-      if (task.type === 'oneoff') {
-        const today = getAnchorDay(now);
-        if (done) {
-          meta = 'Done today';
-          tag = 'Done';
-        } else if (task.onlyDate && task.onlyDate < today) {
-          meta = `Carried over from ${task.onlyDate}`;
-          tag = 'Carry-over';
-        } else {
-          meta = `Today • ${task.time}`;
-        }
-      } else if (task.type !== 'daily') {
-        const days = daysSinceDone(task);
-        if (done) {
-          meta = days === 0 ? 'Done today' : `Done ${days}d ago`;
-          tag = 'Done';
-        } else if (days === Infinity) {
-          meta = `Every ${task.intervalDays} days • Never logged`;
-          tag = 'Due';
-        } else {
-          meta = `Last done ${days}d ago (every ${task.intervalDays}d)`;
-          tag = 'Due';
-        }
-      } else if (done) {
-        tag = 'Done';
-      } else if (status === 'overdue') {
-        tag = 'Overdue';
-      } else if (status === 'due') {
-        tag = 'Now';
-      }
-
-      item.innerHTML = `
-        <div class="task-check">${done ? '✓' : ''}</div>
-        <div class="task-emoji">${escapeHtml(task.emoji)}</div>
-        <div class="task-info">
-          <div class="task-name">${escapeHtml(task.name)}</div>
-          <div class="task-meta">${escapeHtml(meta)}</div>
-        </div>
-        <div class="task-tag">${escapeHtml(tag)}</div>
-      `;
-      item.addEventListener('click', () => toggleTask(task.id));
-      container.appendChild(item);
     }
   }
 
@@ -1415,15 +1362,20 @@
     els.statsBreakdown.innerHTML = '';
     const items = Array.from(byTask.values()).sort((a, b) => b.count - a.count);
     if (items.length === 0) {
-      els.statsBreakdown.innerHTML = '<div class="setting-desc">No completed tasks logged for this period yet.</div>';
+      els.statsBreakdown.innerHTML = '<div class="empty-state">No completed tasks logged for this period yet.</div>';
       return;
     }
+    const maxCount = items[0].count || 1;
     for (const item of items) {
+      const pct = Math.max(8, Math.round((item.count / maxCount) * 100));
       const row = document.createElement('div');
       row.className = 'stat-row';
       row.innerHTML = `
-        <div class="stat-row-left"><span>${escapeHtml(item.emoji)}</span><span>${escapeHtml(item.name)}</span></div>
-        <div class="stat-row-count">${item.count}×</div>
+        <div class="stat-row-top">
+          <div class="stat-row-left"><span>${escapeHtml(item.emoji)}</span><span>${escapeHtml(item.name)}</span></div>
+          <div class="stat-row-count">${item.count}×</div>
+        </div>
+        <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${pct}%"></div></div>
       `;
       els.statsBreakdown.appendChild(row);
     }
@@ -1434,7 +1386,7 @@
     const list = Array.isArray(state.groceries) ? state.groceries : [];
     els.groceryList.innerHTML = '';
     if (list.length === 0) {
-      els.groceryList.innerHTML = '<div class="setting-desc">No items yet — add groceries or say "Add milk to grocery list".</div>';
+      els.groceryList.innerHTML = '<div class="empty-state">No items yet — add groceries above or say "Add milk to grocery list".</div>';
       return;
     }
     for (const g of list) {
@@ -1675,12 +1627,13 @@
 
   // Event Listeners
   els.armBtn.addEventListener('click', armAudio);
-  if (els.completedToggle) {
-    els.completedToggle.addEventListener('click', () => {
-      showCompleted = !showCompleted;
-      render();
+  // Tap backdrop outside bottom sheet to dismiss any open modal
+  [els.syncModal, els.listsModal, els.statsModal, els.settingsModal].forEach((modal) => {
+    if (!modal) return;
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
     });
-  }
+  });
   if (els.voicePill) {
     els.voicePill.addEventListener('click', toggleVoiceListening);
   }
