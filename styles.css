@@ -503,7 +503,6 @@ body[data-state="all-done"]::before {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  animation: emoji-float 3s ease-in-out infinite;
 }
 
 .state-due .now-emoji {
@@ -519,11 +518,6 @@ body[data-state="all-done"]::before {
 .state-all-done .now-emoji {
   background: radial-gradient(circle at 30% 25%, rgba(var(--green-rgb), 0.30), rgba(var(--amber-rgb), 0.12));
   border-color: rgba(var(--amber-rgb), 0.48);
-}
-
-@keyframes emoji-float {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-3px) scale(1.04); }
 }
 
 .now-text {
@@ -1826,7 +1820,7 @@ body.voice-first .now-actions {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .now-card, .now-card::after, .now-emoji, .arm-logo-glow, .ai-orb, .pill-listening .dot {
+  .now-card, .now-card::after, .arm-logo-glow, .ai-orb, .pill-listening .dot {
     animation: none !important;
   }
   .modal-sheet, .modal, .toast, .ai-strip, .arm-card {

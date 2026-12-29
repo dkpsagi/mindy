@@ -1242,7 +1242,15 @@
     renderHorizontalBar(els.listPending, [...pendingTasks, ...doneTasks]);
   }
 
+  let lastBarSignature = null;
+
   function renderHorizontalBar(container, tasks) {
+    const signature = tasks
+      .map((t) => `${t.id}|${t.name}|${t.emoji}|${t.time}|${isTaskDoneForCycle(t) ? 1 : 0}`)
+      .join(';;');
+    if (signature === lastBarSignature) return;
+    lastBarSignature = signature;
+
     container.innerHTML = '';
     if (tasks.length === 0) {
       container.innerHTML = '<div class="setting-desc" style="padding:6px 4px;">No other tasks yet — tap + Add.</div>';
