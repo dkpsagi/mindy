@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=34" />
+  <link rel="stylesheet" href="./styles.css?v=35" />
 </head>
 <body data-state="calm">
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -411,6 +411,25 @@
               <input type="checkbox" id="opt-quiet" class="toggle" />
             </div>
           </div>
+
+          <div class="group-card">
+            <div class="bg-sound-head">
+              <div>
+                <div class="setting-title">Background Sound</div>
+                <div class="setting-desc">Gentle continuous ambient bed (ducks automatically for alerts)</div>
+              </div>
+              <span id="bg-vol-label" class="bg-vol-label">35%</span>
+            </div>
+            <div id="bg-sound-pills" class="bg-sound-pills" role="group" aria-label="Background sound preset">
+              <button type="button" class="sound-pill-opt" data-bg="off">Off</button>
+              <button type="button" class="sound-pill-opt" data-bg="rain">Rain</button>
+              <button type="button" class="sound-pill-opt" data-bg="brown">Brown</button>
+              <button type="button" class="sound-pill-opt" data-bg="ocean">Ocean</button>
+              <button type="button" class="sound-pill-opt" data-bg="pad">Pad</button>
+            </div>
+            <input id="opt-bg-vol" class="vol-slider" type="range" min="0" max="100" step="1" value="35" aria-label="Background sound volume" />
+          </div>
+
           <button id="test-sound-btn" class="btn-ghost btn-block" type="button">Test Chime, Task Sound &amp; Clock</button>
         </div>
 
@@ -486,8 +505,8 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./motion.js?v=34"></script>
-  <script src="./soundscape.js?v=34"></script>
-  <script src="./app.js?v=34"></script>
+  <script type="module" src="./motion.js?v=35"></script>
+  <script src="./soundscape.js?v=35"></script>
+  <script src="./app.js?v=35"></script>
 </body>
 </html>

@@ -37,6 +37,8 @@
       quietHoursEnabled: true,
       quietStart: '23:00',
       quietEnd: '07:30',
+      bgSound: 'rain',
+      bgVolume: 0.35,
       geminiKey: ''
     }
   };
@@ -139,6 +141,8 @@
     optVoice: document.getElementById('opt-voice'),
     optNudge: document.getElementById('opt-nudge'),
     optQuiet: document.getElementById('opt-quiet'),
+    optBgVol: document.getElementById('opt-bg-vol'),
+    bgVolLabel: document.getElementById('bg-vol-label'),
     optGeminiKey: document.getElementById('opt-gemini-key'),
     optCalUrls: document.getElementById('opt-cal-urls'),
     syncCalBtn: document.getElementById('sync-cal-btn'),
@@ -276,6 +280,17 @@
   }
 
   // Web Audio Gentle Marimba Chime (No external MP3 required)
+  function syncBackgroundSound() {
+    if (!window.TaskSoundscape) return;
+    const preset = state.settings.bgSound || 'rain';
+    const vol = typeof state.settings.bgVolume === 'number' ? state.settings.bgVolume : 0.35;
+    if (!soundArmed || isQuietHours() || preset === 'off') {
+      window.TaskSoundscape.stopBackgroundSound();
+      return;
+    }
+    window.TaskSoundscape.setBackgroundSound(preset, vol, audioCtx);
+  }
+
   function armAudio() {
     if (!audioCtx) {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -288,6 +303,7 @@
     els.armOverlay.classList.add('hidden');
     requestWakeLock();
     playChime('success');
+    syncBackgroundSound();
     const focus = pickFocusTask(new Date());
     if (focus && window.TaskSoundscape) {
       window.TaskSoundscape.playTaskSound(focus.id, 30, audioCtx);
@@ -724,6 +740,23 @@
       return;
     }
 
+    // Background sound hands-free voice commands
+    if (cmd.includes('background sound') || cmd.includes('ambient') || cmd.includes('brown noise') || cmd.includes('ocean wave') || cmd.includes('soft rain') || cmd.includes('warm pad') || cmd.includes('rain sound')) {
+      let nextPreset = null;
+      if (cmd.includes('off') || cmd.includes('stop') || cmd.includes('mute')) nextPreset = 'off';
+      else if (cmd.includes('brown')) nextPreset = 'brown';
+      else if (cmd.includes('ocean') || cmd.includes('wave')) nextPreset = 'ocean';
+      else if (cmd.includes('pad') || cmd.includes('warm') || cmd.includes('lo-fi') || cmd.includes('lofi')) nextPreset = 'pad';
+      else if (cmd.includes('rain')) nextPreset = 'rain';
+      if (nextPreset) {
+        state.settings.bgSound = nextPreset;
+        saveState();
+        syncBackgroundSound();
+        voiceRespond(nextPreset === 'off' ? 'Turned off background sound.' : `Switched background sound to ${nextPreset}.`);
+        return;
+      }
+    }
+
     if (
       cmd.includes("what's next") || cmd.includes('what is next') ||
       cmd.includes("what's left") || cmd.includes('what is left') ||
@@ -1141,6 +1174,7 @@
     els.nightDimmer.classList.toggle('hidden', !quiet);
 
     // Sound & Voice pills (crisp inline SVGs)
+    syncBackgroundSound();
     const SVG_SOUND = '<svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.6a9 9 0 0 1 0 12.8"/></svg>';
     const SVG_MUTED = '<svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
     const SVG_MOON = '<svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
@@ -1588,10 +1622,21 @@
     }
   }
 
+  function refreshBgSoundUi() {
+    const preset = state.settings.bgSound || 'rain';
+    const volPct = Math.round((typeof state.settings.bgVolume === 'number' ? state.settings.bgVolume : 0.35) * 100);
+    document.querySelectorAll('.sound-pill-opt').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.bg === preset);
+    });
+    if (els.optBgVol) els.optBgVol.value = String(volPct);
+    if (els.bgVolLabel) els.bgVolLabel.textContent = `${volPct}%`;
+  }
+
   function openSettings() {
     els.optVoice.checked = state.settings.voiceEnabled;
     els.optNudge.checked = state.settings.nudgeEnabled;
     els.optQuiet.checked = state.settings.quietHoursEnabled;
+    refreshBgSoundUi();
     if (els.optGeminiKey) els.optGeminiKey.value = state.settings.geminiKey || '';
     if (els.optCalUrls) els.optCalUrls.value = (state.calendarUrls || []).join('\n');
 
@@ -1677,7 +1722,10 @@
       armAudio();
     } else {
       soundArmed = false;
-      if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
+      if (window.TaskSoundscape) {
+        window.TaskSoundscape.stopTaskSound();
+        window.TaskSoundscape.stopBackgroundSound();
+      }
       render();
     }
   });
@@ -1785,6 +1833,29 @@
     saveState();
     render();
   });
+  document.querySelectorAll('.sound-pill-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = btn.dataset.bg || 'off';
+      state.settings.bgSound = preset;
+      saveState();
+      refreshBgSoundUi();
+      if (!soundArmed && preset !== 'off') {
+        armAudio();
+      } else {
+        syncBackgroundSound();
+      }
+      showToast(preset === 'off' ? 'Background sound off' : `Background: ${btn.textContent}`);
+    });
+  });
+  if (els.optBgVol) {
+    els.optBgVol.addEventListener('input', (e) => {
+      const pct = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+      state.settings.bgVolume = pct / 100;
+      if (els.bgVolLabel) els.bgVolLabel.textContent = `${pct}%`;
+      if (window.TaskSoundscape) window.TaskSoundscape.updateBackgroundVolume(state.settings.bgVolume);
+      saveState();
+    });
+  }
   if (els.optCalUrls) {
     els.optCalUrls.addEventListener('change', (e) => {
       state.calendarUrls = e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
