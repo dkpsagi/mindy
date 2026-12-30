@@ -230,21 +230,21 @@ body[data-state="all-done"]::before {
 }
 
 /* ===========================
-   App Shell
+   App Shell — Compact Zero-Scroll 100dvh
    =========================== */
 .app-shell {
   position: relative;
   z-index: 1;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   width: 100%;
   max-width: 1140px;
-  padding: calc(var(--safe-top) + 4px) var(--pad-r) calc(var(--safe-bottom) + 12px) var(--pad-l);
+  padding: calc(var(--safe-top) + 4px) var(--pad-r) calc(var(--safe-bottom) + 8px) var(--pad-l);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin: 0 auto;
-  overflow-x: clip;
+  overflow: hidden;
 }
 
 /* ===========================
@@ -255,22 +255,22 @@ body[data-state="all-done"]::before {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  min-height: 46px;
+  min-height: 36px;
   width: auto;
   margin-left: calc(var(--pad-l) * -1);
   margin-right: calc(var(--pad-r) * -1);
   overflow: hidden;
   border-radius: 0;
-  padding: 8px 0;
+  padding: 5px 0;
   background-color: #050810;
   background-image: radial-gradient(circle, rgba(var(--accent-rgb), 0.24) 1px, transparent 1.35px);
   background-size: 4px 4px;
-  border-top: 1.5px solid rgba(var(--accent-rgb), 0.82);
-  border-bottom: 1.5px solid rgba(var(--accent-rgb), 0.82);
-  box-shadow: 0 0 24px rgba(var(--accent-rgb), 0.22), inset 0 0 16px rgba(var(--accent-rgb), 0.14);
+  border-top: 1.5px solid rgba(var(--accent-rgb), 0.80);
+  border-bottom: 1.5px solid rgba(var(--accent-rgb), 0.80);
+  box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.18), inset 0 0 12px rgba(var(--accent-rgb), 0.12);
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 97%, transparent 100%);
 }
 
 /* Delicate halftone dot mask over glowing LED characters */
@@ -314,12 +314,12 @@ body[data-state="all-done"]::before {
 .marquee-text {
   display: inline-block;
   font-family: "SF Mono", "Menlo", "Courier New", monospace;
-  font-size: 25px;
+  font-size: 21px;
   font-weight: 900;
-  letter-spacing: 2px;
+  letter-spacing: 1.8px;
   line-height: 1.15;
   color: #bae6fd;
-  text-shadow: 0 0 10px rgba(var(--accent-rgb), 1), 0 0 22px rgba(var(--accent-rgb), 0.72);
+  text-shadow: 0 0 8px rgba(var(--accent-rgb), 0.95), 0 0 18px rgba(var(--accent-rgb), 0.65);
 }
 
 .marquee-banner.state-due .marquee-text {
@@ -338,14 +338,14 @@ body[data-state="all-done"]::before {
 }
 
 /* ===========================
-   Main Grid & 3D Cinema Stage
+   Main Grid & Flexible 3D Stage
    =========================== */
 .main-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   flex: 1;
+  min-height: 0;
   min-width: 0;
 }
 
@@ -357,7 +357,9 @@ body[data-state="all-done"]::before {
 .focus-column {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
 }
 
 .scene-stage {
@@ -365,9 +367,8 @@ body[data-state="all-done"]::before {
   width: auto;
   margin-left: calc(var(--pad-l) * -1);
   margin-right: calc(var(--pad-r) * -1);
-  height: 52dvh;
-  min-height: 320px;
-  max-height: 590px;
+  flex: 1;
+  min-height: 190px;
   border-radius: 0;
   overflow: hidden;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -394,55 +395,40 @@ body[data-state="all-done"]::before {
 }
 
 /* ===========================
-   Focus Card
+   Compact Focus Card (calm, zero repaint jitter)
    =========================== */
 .now-card {
   position: relative;
+  flex-shrink: 0;
   overflow: hidden;
-  background: linear-gradient(160deg, rgba(20, 28, 46, 0.86), rgba(10, 14, 24, 0.94));
-  backdrop-filter: blur(22px) saturate(145%);
-  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  background: linear-gradient(160deg, rgba(18, 25, 42, 0.90), rgba(10, 14, 24, 0.96));
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
   border: 1px solid var(--border-hi);
-  border-radius: 22px;
-  padding: 13px 14px 15px;
+  border-radius: 18px;
+  padding: 10px 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48), inset 0 1px 0 var(--border-spec);
-  transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease;
-  animation: card-breathe-calm 3.6s ease-in-out infinite;
-}
-
-.now-card::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: -120%;
-  width: 65%;
-  height: 100%;
-  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.045) 50%, transparent 80%);
-  pointer-events: none;
-  animation: card-shimmer 6.5s ease-in-out infinite;
+  gap: 8px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 var(--border-spec);
+  transition: border-color 0.25s ease, background 0.25s ease;
 }
 
 .now-card.state-due {
-  border-color: rgba(var(--amber-rgb), 0.58);
-  animation: card-breathe-due 2.8s ease-in-out infinite;
+  border-color: rgba(var(--amber-rgb), 0.56);
 }
 
 .now-card.state-overdue {
-  border-color: rgba(var(--coral-rgb), 0.65);
-  animation: card-breathe-overdue 2.4s ease-in-out infinite;
+  border-color: rgba(var(--coral-rgb), 0.64);
 }
 
 .now-card.state-all-done {
-  background: linear-gradient(155deg, rgba(12, 38, 31, 0.92), rgba(32, 26, 12, 0.90));
+  background: linear-gradient(155deg, rgba(12, 38, 31, 0.94), rgba(32, 26, 12, 0.92));
   border-color: rgba(var(--amber-rgb), 0.68);
-  animation: card-breathe-festive 2.8s ease-in-out infinite;
 }
 
 .now-card.is-celebrating {
-  animation: celebrate-pop 0.65s var(--ease-spring) !important;
+  animation: celebrate-pop 0.55s var(--ease-spring) !important;
 }
 
 @keyframes card-breathe-calm {
@@ -492,13 +478,12 @@ body[data-state="all-done"]::before {
 }
 
 .now-emoji {
-  font-size: 27px;
-  width: 50px;
-  height: 50px;
-  border-radius: 16px;
-  background: radial-gradient(circle at 30% 25%, rgba(var(--accent-rgb), 0.24), rgba(255, 255, 255, 0.04));
+  font-size: 23px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: radial-gradient(circle at 30% 25%, rgba(var(--accent-rgb), 0.22), rgba(255, 255, 255, 0.04));
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 18px rgba(0, 0, 0, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -572,7 +557,7 @@ body[data-state="all-done"]::before {
 
 .now-title {
   margin: 0;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -583,8 +568,8 @@ body[data-state="all-done"]::before {
 
 .now-subtitle {
   margin: 0;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -592,8 +577,8 @@ body[data-state="all-done"]::before {
 /* Progress Ring */
 .progress-ring-wrap {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -601,10 +586,9 @@ body[data-state="all-done"]::before {
 }
 
 .progress-ring {
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
   transform: rotate(-90deg);
-  filter: drop-shadow(0 0 6px rgba(var(--green-rgb), 0.25));
 }
 
 .progress-ring-bg {
@@ -666,13 +650,13 @@ body.voice-first .now-actions {
 
 .btn-primary, .btn-done, .btn-snooze, .btn-timer, .btn-ghost, .btn-danger-ghost {
   border: none;
-  border-radius: var(--r-md);
+  border-radius: 12px;
   font-weight: 700;
   cursor: pointer;
-  font-size: 13.5px;
-  padding: 10px 14px;
+  font-size: 13px;
+  padding: 8px 13px;
   letter-spacing: -0.01em;
-  transition: transform 0.14s var(--ease-spring), opacity 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.12s var(--ease-spring), opacity 0.16s ease, background 0.16s ease;
 }
 
 .btn-primary:active, .btn-done:active, .btn-snooze:active, .btn-timer:active, .btn-ghost:active, .btn-danger-ghost:active {
@@ -812,14 +796,14 @@ body.voice-first .now-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 5px 6px;
+  gap: 6px;
+  padding: 3px 5px;
   background: var(--surface);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
   border: 1px solid var(--border);
   border-radius: var(--r-pill);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--border-spec);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26), inset 0 1px 0 var(--border-spec);
 }
 
 .control-bar-icons {
@@ -929,15 +913,15 @@ body.voice-first .now-actions {
    =========================== */
 .tasks-card {
   background: var(--surface);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 10px 11px 11px;
+  border-radius: 16px;
+  padding: 8px 9px 9px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 var(--border-spec);
+  gap: 6px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.30), inset 0 1px 0 var(--border-spec);
 }
 
 .tasks-card-header {
@@ -1009,18 +993,18 @@ body.voice-first .now-actions {
 /* Uniform hierarchy for all pending task chips */
 .task-chip {
   flex: 0 0 auto;
-  min-width: 142px;
-  max-width: 186px;
+  min-width: 128px;
+  max-width: 172px;
   scroll-snap-align: start;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   background: var(--surface-chip);
   border: 1px solid var(--border);
-  border-radius: 15px;
-  padding: 9px 11px;
+  border-radius: 13px;
+  padding: 7px 9px;
   cursor: pointer;
-  transition: transform 0.14s var(--ease-spring), background 0.18s ease, opacity 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.12s var(--ease-spring), background 0.16s ease, opacity 0.18s ease;
 }
 
 .task-chip:active {

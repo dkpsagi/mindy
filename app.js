@@ -38,7 +38,7 @@
       quietStart: '23:00',
       quietEnd: '07:30',
       bgSound: 'rain',
-      bgVolume: 0.35,
+      bgVolume: 0.55,
       geminiKey: ''
     }
   };
@@ -46,9 +46,9 @@
   let state = loadState();
   let audioCtx = null;
   let soundArmed = false;
+  let bypassQuiet = false;
   let focusTimerInterval = null;
   let focusTimerRemaining = 0;
-  let ambientNodes = null;
   let recognition = null;
   let isRecognizing = false;
   let voiceListening = false;
@@ -143,6 +143,7 @@
     optQuiet: document.getElementById('opt-quiet'),
     optBgVol: document.getElementById('opt-bg-vol'),
     bgVolLabel: document.getElementById('bg-vol-label'),
+    bgSoundStatus: document.getElementById('bg-sound-status'),
     optGeminiKey: document.getElementById('opt-gemini-key'),
     optCalUrls: document.getElementById('opt-cal-urls'),
     syncCalBtn: document.getElementById('sync-cal-btn'),
@@ -217,6 +218,7 @@
   }
 
   function isQuietHours(now = new Date()) {
+    if (bypassQuiet) return false;
     if (!state.settings.quietHoursEnabled) return false;
     const mins = now.getHours() * 60 + now.getMinutes();
     const [sh, sm] = state.settings.quietStart.split(':').map(Number);
@@ -280,24 +282,57 @@
   }
 
   // Web Audio Gentle Marimba Chime (No external MP3 required)
+  function ensureAudioContext() {
+    if (navigator.audioSession) {
+      try { navigator.audioSession.type = 'playback'; } catch {}
+    }
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+      audioCtx.resume().catch(() => {});
+    }
+    if (window.TaskSoundscape && window.TaskSoundscape.unlockAudio) {
+      window.TaskSoundscape.unlockAudio(audioCtx);
+    }
+    return audioCtx;
+  }
+
   function syncBackgroundSound() {
     if (!window.TaskSoundscape) return;
     const preset = state.settings.bgSound || 'rain';
-    const vol = typeof state.settings.bgVolume === 'number' ? state.settings.bgVolume : 0.35;
+    const vol = typeof state.settings.bgVolume === 'number' ? state.settings.bgVolume : 0.55;
     if (!soundArmed || isQuietHours() || preset === 'off') {
       window.TaskSoundscape.stopBackgroundSound();
+      updateBgSoundStatus();
       return;
     }
     window.TaskSoundscape.setBackgroundSound(preset, vol, audioCtx);
+    updateBgSoundStatus();
   }
 
-  function armAudio() {
-    if (!audioCtx) {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AudioContext();
+  function updateBgSoundStatus() {
+    if (!els.bgSoundStatus) return;
+    const preset = state.settings.bgSound || 'rain';
+    const volPct = Math.round((typeof state.settings.bgVolume === 'number' ? state.settings.bgVolume : 0.55) * 100);
+    if (!soundArmed) {
+      els.bgSoundStatus.textContent = 'Muted — tap speaker icon or Start Mindy';
+    } else if (isQuietHours()) {
+      els.bgSoundStatus.textContent = `Quiet hours active (${state.settings.quietStart}–${state.settings.quietEnd})`;
+    } else if (preset === 'off') {
+      els.bgSoundStatus.textContent = 'Background sound is off';
+    } else {
+      const labels = { rain: 'Rain', brown: 'Brown Noise', ocean: 'Ocean', pad: 'Warm Pad' };
+      const stateText = audioCtx && audioCtx.state === 'suspended' ? 'Tap screen to resume' : 'Playing';
+      els.bgSoundStatus.textContent = `${stateText} · ${labels[preset] || preset} (${volPct}%)`;
     }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
+  }
+
+  function armAudio(fromExplicitOverride = false) {
+    ensureAudioContext();
+    if (fromExplicitOverride && state.settings.quietHoursEnabled) {
+      bypassQuiet = true;
     }
     soundArmed = true;
     els.armOverlay.classList.add('hidden');
@@ -305,25 +340,29 @@
     playChime('success');
     syncBackgroundSound();
     const focus = pickFocusTask(new Date());
-    if (focus && window.TaskSoundscape) {
-      window.TaskSoundscape.playTaskSound(focus.id, 30, audioCtx);
+    if (focus && window.TaskSoundscape && !isQuietHours()) {
+      setTimeout(() => {
+        if (!soundArmed || isQuietHours()) return;
+        window.TaskSoundscape.playTaskSound(focus.id, 30, audioCtx);
+      }, 450);
+    }
+    if (isQuietHours()) {
+      showToast(`Quiet hours (${state.settings.quietStart}–${state.settings.quietEnd}) — tap speaker to override`);
     }
     render();
   }
 
   function playChime(kind = 'alert') {
     if (!soundArmed || !audioCtx) return;
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => {});
-    }
+    ensureAudioContext();
     if (kind !== 'success' && isQuietHours()) return;
 
     const now = audioCtx.currentTime;
     const notes = kind === 'celebrate'
-      ? [523.25, 659.25, 783.99, 1046.5] // C5, E5, G5, C6 festive fanfare
+      ? [523.25, 659.25, 783.99, 1046.5]
       : kind === 'success'
-        ? [523.25, 659.25, 783.99]       // C5, E5, G5 (dopamine chime)
-        : [440, 554.37, 659.25];         // A4, C#5, E5 (warm gentle chime)
+        ? [523.25, 659.25, 783.99]
+        : [440, 554.37, 659.25];
 
     notes.forEach((freq, idx) => {
       const osc = audioCtx.createOscillator();
@@ -331,9 +370,9 @@
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + idx * 0.11);
 
-      gain.gain.setValueAtTime(0.001, now + idx * 0.11);
-      gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.11 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.65);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.11);
+      gain.gain.linearRampToValueAtTime(0.26, now + idx * 0.11 + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.65);
 
       osc.connect(gain);
       gain.connect(audioCtx.destination);
@@ -989,55 +1028,18 @@
     scheduleNextTaskSound(250);
   }
 
-  function startAmbientSound() {
-    stopAmbientSound();
-    if (!soundArmed || !audioCtx || isQuietHours()) return;
-    try {
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.035, audioCtx.currentTime + 1.5);
-      gain.connect(audioCtx.destination);
-
-      const osc1 = audioCtx.createOscillator();
-      const osc2 = audioCtx.createOscillator();
-      osc1.type = 'sine';
-      osc2.type = 'sine';
-      osc1.frequency.setValueAtTime(174.61, audioCtx.currentTime); // warm F3
-      osc2.frequency.setValueAtTime(261.63, audioCtx.currentTime); // soft C4 fifth
-      osc1.connect(gain);
-      osc2.connect(gain);
-      osc1.start();
-      osc2.start();
-      ambientNodes = { osc1, osc2, gain };
-    } catch {
-      ambientNodes = null;
-    }
-  }
-
-  function stopAmbientSound() {
-    if (!ambientNodes) return;
-    try {
-      const now = audioCtx ? audioCtx.currentTime : 0;
-      ambientNodes.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
-      ambientNodes.osc1.stop(now + 0.45);
-      ambientNodes.osc2.stop(now + 0.45);
-    } catch {}
-    ambientNodes = null;
-  }
-
   function startFocusTimer(minutes = 3) {
     clearInterval(focusTimerInterval);
     focusTimerRemaining = minutes * 60;
     els.focusTimerBar.classList.remove('hidden');
     updateTimerDisplay();
     playChime('alert');
-    startAmbientSound();
+    syncBackgroundSound();
     focusTimerInterval = setInterval(() => {
       focusTimerRemaining--;
       updateTimerDisplay();
       if (focusTimerRemaining <= 0) {
         clearInterval(focusTimerInterval);
-        stopAmbientSound();
         els.focusTimerBar.classList.add('hidden');
         playChime('success');
         speakReminder('Timer complete! Great job getting started.');
@@ -1048,7 +1050,6 @@
 
   function stopFocusTimer() {
     clearInterval(focusTimerInterval);
-    stopAmbientSound();
     els.focusTimerBar.classList.add('hidden');
   }
 
@@ -1624,12 +1625,13 @@
 
   function refreshBgSoundUi() {
     const preset = state.settings.bgSound || 'rain';
-    const volPct = Math.round((typeof state.settings.bgVolume === 'number' ? state.settings.bgVolume : 0.35) * 100);
+    const volPct = Math.round((typeof state.settings.bgVolume === 'number' ? state.settings.bgVolume : 0.55) * 100);
     document.querySelectorAll('.sound-pill-opt').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.bg === preset);
     });
     if (els.optBgVol) els.optBgVol.value = String(volPct);
     if (els.bgVolLabel) els.bgVolLabel.textContent = `${volPct}%`;
+    updateBgSoundStatus();
   }
 
   function openSettings() {
@@ -1661,7 +1663,28 @@
   }
 
   // Event Listeners
-  els.armBtn.addEventListener('click', armAudio);
+  els.armBtn.addEventListener('click', () => armAudio(false));
+
+  // Auto-resume AudioContext & wake lock on return from iOS sleep / tab switch / tap
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && soundArmed) {
+      ensureAudioContext();
+      syncBackgroundSound();
+      requestWakeLock();
+    }
+  });
+  window.addEventListener('pageshow', () => {
+    if (soundArmed) {
+      ensureAudioContext();
+      syncBackgroundSound();
+    }
+  });
+  document.addEventListener('pointerdown', () => {
+    if (soundArmed && audioCtx && audioCtx.state !== 'running') {
+      ensureAudioContext();
+      syncBackgroundSound();
+    }
+  }, { passive: true });
   // Tap backdrop outside bottom sheet to dismiss any open modal
   [els.addTaskModal, els.syncModal, els.listsModal, els.statsModal, els.settingsModal].forEach((modal) => {
     if (!modal) return;
@@ -1719,26 +1742,38 @@
   }
   els.soundPill.addEventListener('click', () => {
     if (!soundArmed) {
-      armAudio();
+      armAudio(true);
+      showToast('Sound on');
+    } else if (isQuietHours()) {
+      bypassQuiet = true;
+      ensureAudioContext();
+      syncBackgroundSound();
+      playChime('success');
+      showToast('Sound on (quiet hours bypassed)');
+      render();
     } else {
       soundArmed = false;
+      bypassQuiet = false;
       if (window.TaskSoundscape) {
         window.TaskSoundscape.stopTaskSound();
         window.TaskSoundscape.stopBackgroundSound();
       }
+      showToast('Sound muted');
       render();
     }
   });
   els.testSoundBtn.addEventListener('click', () => {
-    if (!soundArmed) armAudio();
+    armAudio(true);
     const focus = pickFocusTask(new Date());
     if (window.TaskSoundscape) {
-      window.TaskSoundscape.playReverbClockReminder(audioCtx);
       setTimeout(() => {
-        window.TaskSoundscape.playTaskSound(focus ? focus.id : 'bath', 30, audioCtx);
-      }, 2600);
+        window.TaskSoundscape.playReverbClockReminder(audioCtx);
+      }, 450);
+      setTimeout(() => {
+        window.TaskSoundscape.playTaskSound(focus ? focus.id : 'bath', 12, audioCtx);
+      }, 2800);
     }
-    speakReminder('Testing reverb clock reminder and thirty second task soundscape.');
+    showToast('Testing chime, clock & soundscape');
   });
   els.focusTimerStop.addEventListener('click', stopFocusTimer);
   els.settingsBtn.addEventListener('click', openSettings);
@@ -1840,10 +1875,14 @@
       saveState();
       refreshBgSoundUi();
       if (!soundArmed && preset !== 'off') {
-        armAudio();
+        armAudio(true);
+      } else if (isQuietHours() && preset !== 'off') {
+        bypassQuiet = true;
+        syncBackgroundSound();
       } else {
         syncBackgroundSound();
       }
+      updateBgSoundStatus();
       showToast(preset === 'off' ? 'Background sound off' : `Background: ${btn.textContent}`);
     });
   });
@@ -1853,6 +1892,7 @@
       state.settings.bgVolume = pct / 100;
       if (els.bgVolLabel) els.bgVolLabel.textContent = `${pct}%`;
       if (window.TaskSoundscape) window.TaskSoundscape.updateBackgroundVolume(state.settings.bgVolume);
+      updateBgSoundStatus();
       saveState();
     });
   }
