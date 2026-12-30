@@ -1,29 +1,12 @@
 (() => {
-  // Web Audio Engine: Continuous Ambient Bed + 30s Task Soundscape + Reverb Clock Reminder
-  // Built for iPhone Safari reliability: playback audioSession, gesture unlock, DynamicsCompressor bus, click-free setTargetAtTime.
+  // Web Audio Engine: 30s Task-Related Soundscapes + Reverberant Clock Reminder
+  // Built for iPhone Safari reliability: playback audioSession, gesture unlock, DynamicsCompressor bus.
   let ctx = null;
   let busNode = null;
   let activeStopFn = null;
   let stopTimer = null;
   let noiseBuffer = null;
-  let brownBuffer = null;
   let reverbBuffer = null;
-
-  // Continuous background sound state
-  let bgPreset = 'off';
-  let bgVolume = 0.55;
-  let bgDuckFactor = 1.0;
-  let bgDuckTimer = null;
-  let bgMasterGain = null;
-  let bgStopFn = null;
-  let lastBgTarget = -1;
-
-  const PRESET_TRIM = {
-    rain: 0.72,
-    brown: 0.85,
-    ocean: 0.80,
-    pad: 0.36
-  };
 
   function setPlaybackAudioSession() {
     // On iOS 17+, Safari mutes Web Audio in Silent Mode unless audioSession.type === 'playback'
@@ -40,7 +23,6 @@
       ctx = externalCtx;
       busNode = null;
       noiseBuffer = null;
-      brownBuffer = null;
       reverbBuffer = null;
     }
     if (!ctx) {
@@ -115,7 +97,6 @@
       b2 = 0.950 * b2 + white * 0.048;
       data[i] = b0 + b1 + b2 + white * 0.14;
     }
-    // Gentle loop crossfade to avoid clicks
     const fadeLen = Math.floor(ctx.sampleRate * 0.08);
     for (let i = 0; i < fadeLen; i++) {
       const t = i / fadeLen;
@@ -123,26 +104,6 @@
     }
     noiseBuffer = normalizeBuffer(buf, 0.9);
     return noiseBuffer;
-  }
-
-  function getBrownBuffer() {
-    if (brownBuffer && brownBuffer.sampleRate === ctx.sampleRate) return brownBuffer;
-    const len = ctx.sampleRate * 4;
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    let lastOut = 0;
-    for (let i = 0; i < len; i++) {
-      const white = Math.random() * 2 - 1;
-      lastOut = (lastOut + 0.025 * white) / 1.025;
-      data[i] = lastOut;
-    }
-    const fadeLen = Math.floor(ctx.sampleRate * 0.12);
-    for (let i = 0; i < fadeLen; i++) {
-      const t = i / fadeLen;
-      data[i] = data[i] * t + data[len - fadeLen + i] * (1 - t);
-    }
-    brownBuffer = normalizeBuffer(buf, 0.9);
-    return brownBuffer;
   }
 
   function getReverbBuffer(seconds = 2.0) {
@@ -159,204 +120,6 @@
     return buf;
   }
 
-  function computeBgGain() {
-    const trim = PRESET_TRIM[bgPreset] || 0.72;
-    return Math.max(0, Math.min(1, bgVolume) * trim * bgDuckFactor);
-  }
-
-  function applyBgGain(timeConstant = 0.22, force = false) {
-    if (!bgMasterGain || !ctx) return;
-    const target = computeBgGain();
-    if (!force && Math.abs(target - lastBgTarget) < 0.002) return;
-    lastBgTarget = target;
-    try {
-      bgMasterGain.gain.setTargetAtTime(target, ctx.currentTime, timeConstant);
-    } catch {
-      try { bgMasterGain.gain.value = target; } catch {}
-    }
-  }
-
-  function setBackgroundDuck(ducked, restoreAfterMs = 0) {
-    clearTimeout(bgDuckTimer);
-    bgDuckTimer = null;
-    bgDuckFactor = ducked ? 0.42 : 1.0;
-    applyBgGain(ducked ? 0.18 : 0.45);
-    if (ducked && restoreAfterMs > 0) {
-      bgDuckTimer = setTimeout(() => {
-        bgDuckFactor = 1.0;
-        applyBgGain(0.45);
-      }, restoreAfterMs);
-    }
-  }
-
-  function stopBackgroundSound() {
-    clearTimeout(bgDuckTimer);
-    bgDuckTimer = null;
-    bgDuckFactor = 1.0;
-    lastBgTarget = -1;
-    if (bgStopFn) {
-      const fn = bgStopFn;
-      bgStopFn = null;
-      bgMasterGain = null;
-      bgPreset = 'off';
-      try { fn(); } catch {}
-    } else {
-      bgPreset = 'off';
-    }
-  }
-
-  function updateBackgroundVolume(volume) {
-    bgVolume = Math.max(0, Math.min(1, Number(volume)));
-    applyBgGain(0.06, true);
-  }
-
-  function setBackgroundSound(preset, volume = bgVolume, externalCtx = null) {
-    const cleanPreset = ['rain', 'brown', 'ocean', 'pad'].includes(preset) ? preset : 'off';
-    bgVolume = Math.max(0, Math.min(1, Number(volume)));
-
-    if (cleanPreset === 'off') {
-      stopBackgroundSound();
-      return;
-    }
-    if (!ensureContext(externalCtx)) return;
-
-    // Keep active preset running without resetting its ramp every 5s
-    if (cleanPreset === bgPreset && bgStopFn && bgMasterGain) {
-      applyBgGain(0.18);
-      return;
-    }
-
-    stopBackgroundSound();
-    bgPreset = cleanPreset;
-
-    const now = ctx.currentTime;
-    const master = ctx.createGain();
-    master.gain.setValueAtTime(0.0001, now);
-    master.connect(busNode || ctx.destination);
-    bgMasterGain = master;
-    lastBgTarget = -1;
-    applyBgGain(0.32, true);
-
-    const nodes = [];
-    let dropTimer = null;
-    let alive = true;
-
-    const makeLoopNoise = (buffer, filterType, freq, q = 0.7, gainVal = 0.7) => {
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.loop = true;
-      const filter = ctx.createBiquadFilter();
-      filter.type = filterType;
-      filter.frequency.setValueAtTime(freq, now);
-      filter.Q.setValueAtTime(q, now);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(gainVal, now);
-      src.connect(filter);
-      filter.connect(g);
-      g.connect(master);
-      src.start(now);
-      nodes.push(src);
-      return { src, filter, g };
-    };
-
-    if (cleanPreset === 'rain') {
-      // Full, cozy rain bed + soft warmth + sporadic gentle droplets
-      makeLoopNoise(getNoiseBuffer(), 'bandpass', 1250, 0.42, 0.95);
-      makeLoopNoise(getNoiseBuffer(), 'lowpass', 420, 0.65, 0.55);
-
-      const scheduleDrop = () => {
-        if (!alive || !ctx) return;
-        dropTimer = setTimeout(() => {
-          if (!alive || !ctx) return;
-          const t = ctx.currentTime;
-          const osc = ctx.createOscillator();
-          const g = ctx.createGain();
-          osc.type = 'sine';
-          const base = 780 + Math.random() * 620;
-          osc.frequency.setValueAtTime(base, t);
-          osc.frequency.exponentialRampToValueAtTime(base * 1.4, t + 0.06);
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.linearRampToValueAtTime(0.055, t + 0.008);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-          osc.connect(g);
-          g.connect(master);
-          osc.start(t);
-          osc.stop(t + 0.1);
-          scheduleDrop();
-        }, 480 + Math.random() * 820);
-      };
-      scheduleDrop();
-    } else if (cleanPreset === 'brown') {
-      // Deep warm Brownian noise for calm focus
-      makeLoopNoise(getBrownBuffer(), 'lowpass', 460, 0.5, 1.0);
-      makeLoopNoise(getNoiseBuffer(), 'lowpass', 220, 0.7, 0.35);
-    } else if (cleanPreset === 'ocean') {
-      // Slow breathing coastal surf (~9s wave cycle)
-      const body = makeLoopNoise(getNoiseBuffer(), 'lowpass', 540, 0.55, 0.9);
-      const foam = makeLoopNoise(getNoiseBuffer(), 'bandpass', 1450, 0.6, 0.32);
-      const lfo = ctx.createOscillator();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(0.11, now);
-      const lfoBody = ctx.createGain();
-      lfoBody.gain.setValueAtTime(340, now);
-      const lfoFoam = ctx.createGain();
-      lfoFoam.gain.setValueAtTime(580, now);
-      lfo.connect(lfoBody);
-      lfo.connect(lfoFoam);
-      lfoBody.connect(body.filter.frequency);
-      lfoFoam.connect(foam.filter.frequency);
-      lfo.start(now);
-      nodes.push(lfo);
-    } else if (cleanPreset === 'pad') {
-      // Warm breathing Fmaj7 lo-fi ambient pad
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(680, now);
-      lp.Q.setValueAtTime(0.7, now);
-      lp.connect(master);
-
-      const lfo = ctx.createOscillator();
-      const lfoGain = ctx.createGain();
-      lfo.frequency.setValueAtTime(0.08, now);
-      lfoGain.gain.setValueAtTime(220, now);
-      lfo.connect(lfoGain);
-      lfoGain.connect(lp.frequency);
-      lfo.start(now);
-      nodes.push(lfo);
-
-      [
-        { f: 174.61, type: 'sine', g: 0.28 },
-        { f: 220.00, type: 'triangle', g: 0.14 },
-        { f: 261.63, type: 'sine', g: 0.20 },
-        { f: 329.63, type: 'sine', g: 0.14 },
-        { f: 175.15, type: 'sine', g: 0.15 }
-      ].forEach((voice) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = voice.type;
-        osc.frequency.setValueAtTime(voice.f, now);
-        g.gain.setValueAtTime(voice.g, now);
-        osc.connect(g);
-        g.connect(lp);
-        osc.start(now);
-        nodes.push(osc);
-      });
-    }
-
-    bgStopFn = () => {
-      alive = false;
-      clearTimeout(dropTimer);
-      const t = ctx ? ctx.currentTime : 0;
-      try {
-        master.gain.setTargetAtTime(0, t, 0.12);
-      } catch {}
-      setTimeout(() => {
-        nodes.forEach((n) => { try { n.stop(); } catch {} });
-        try { master.disconnect(); } catch {}
-      }, 460);
-    };
-  }
-
   function stopTaskSound() {
     clearTimeout(stopTimer);
     stopTimer = null;
@@ -365,13 +128,11 @@
       activeStopFn = null;
       try { fn(); } catch {}
     }
-    setBackgroundDuck(false);
   }
 
   function playTaskSound(taskId, durationSec = 30, externalCtx = null) {
     if (!ensureContext(externalCtx)) return;
     stopTaskSound();
-    setBackgroundDuck(true);
 
     const now = ctx.currentTime;
     const master = ctx.createGain();
@@ -401,6 +162,7 @@
     };
 
     if (taskId === 'bath') {
+      // Flowing shower water + droplet plinks
       makeNoise('bandpass', 1400, 0.52, 0.95);
       makeNoise('lowpass', 520, 0.7, 0.5);
       intervals.push(setInterval(() => {
@@ -420,6 +182,7 @@
         osc.stop(t + 0.12);
       }, 420));
     } else if (taskId === 'laundry') {
+      // Rotating washing machine drum slosh + motor hum
       const swish = makeNoise('bandpass', 420, 1.35, 0.85);
       const lfo = ctx.createOscillator();
       const lfoGain = ctx.createGain();
@@ -439,6 +202,7 @@
       hum.start(now);
       nodes.push(lfo, hum);
     } else if (taskId === 'cook') {
+      // Pan sizzle + warm simmering pot
       makeNoise('highpass', 2400, 0.75, 0.55);
       makeNoise('lowpass', 280, 0.85, 0.4);
       intervals.push(setInterval(() => {
@@ -457,6 +221,7 @@
         osc.stop(t + 0.1);
       }, 280));
     } else if (taskId === 'dishes') {
+      // Tap rinse + gentle ceramic clinks
       makeNoise('bandpass', 1850, 0.68, 0.82);
       intervals.push(setInterval(() => {
         if (!ctx) return;
@@ -474,6 +239,7 @@
         osc.stop(t + 0.19);
       }, 950));
     } else if (taskId === 'plants') {
+      // Gentle watering pour + garden chirps
       makeNoise('bandpass', 950, 0.78, 0.65);
       intervals.push(setInterval(() => {
         if (!ctx) return;
@@ -493,6 +259,7 @@
         osc.stop(t + 0.15);
       }, 1700));
     } else if (taskId === 'clean_home') {
+      // Rhythmic sweeping whoosh
       const sweep = makeNoise('bandpass', 720, 1.05, 0.78);
       const lfo = ctx.createOscillator();
       const lfoGain = ctx.createGain();
@@ -503,6 +270,7 @@
       lfo.start(now);
       nodes.push(lfo);
     } else if (taskId === 'parents') {
+      // Warm gentle acoustic chord
       [261.63, 329.63, 392.0].forEach((freq) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
@@ -515,6 +283,7 @@
         nodes.push(osc);
       });
     } else {
+      // Calm focus chord for added / meeting tasks
       [220, 277.18, 329.63].forEach((freq) => {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
@@ -543,7 +312,6 @@
 
   function playReverbClockReminder(externalCtx = null) {
     if (!ensureContext(externalCtx)) return;
-    setBackgroundDuck(true, 4600);
     const now = ctx.currentTime;
     const dest = busNode || ctx.destination;
 
@@ -592,14 +360,6 @@
     playTaskSound,
     stopTaskSound,
     playReverbClockReminder,
-    setBackgroundSound,
-    stopBackgroundSound,
-    updateBackgroundVolume,
-    getBackgroundPreset: () => bgPreset,
-    getState: () => ({
-      state: ctx ? ctx.state : 'uninitialized',
-      preset: bgPreset,
-      volume: bgVolume
-    })
+    getState: () => ({ state: ctx ? ctx.state : 'uninitialized' })
   };
 })();
