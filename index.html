@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=37" />
+  <link rel="stylesheet" href="./styles.css?v=38" />
 </head>
 <body data-state="calm">
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -418,6 +418,23 @@
         <div class="section-block">
           <h3 class="modal-section-title">Integrations &amp; AI</h3>
           <div class="group-card">
+            <div class="bg-sync-head">
+              <div>
+                <div class="setting-title">Laptop Dashboard Sync</div>
+                <div id="sync-code-status" class="setting-desc">Connect with your laptop to add tasks remotely</div>
+              </div>
+            </div>
+            <div class="grocery-add-row">
+              <input type="text" id="opt-sync-code" class="text-input code-input" placeholder="MINDY-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" />
+              <button id="save-sync-code-btn" class="btn-done btn-sm" type="button">Connect</button>
+            </div>
+            <div class="modal-footer-actions">
+              <button id="copy-laptop-url-btn" class="btn-ghost btn-sm" type="button">Copy Laptop Link</button>
+              <a class="btn-ghost btn-sm" href="./laptop" style="text-align:center;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">Open Laptop View</a>
+            </div>
+          </div>
+
+          <div class="group-card">
             <div class="setting-title">Calendar Feeds (.ics)</div>
             <div class="setting-desc">One secret URL per line to auto-sync events</div>
             <textarea id="opt-cal-urls" class="text-input text-area" rows="3" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"></textarea>
@@ -487,8 +504,8 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./motion.js?v=37"></script>
-  <script src="./soundscape.js?v=37"></script>
-  <script src="./app.js?v=37"></script>
+  <script type="module" src="./motion.js?v=38"></script>
+  <script src="./soundscape.js?v=38"></script>
+  <script src="./app.js?v=38"></script>
 </body>
 </html>

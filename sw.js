@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mindy-v37';
+const CACHE_NAME = 'mindy-v38';
 const ASSETS = [
   './',
   './index.html',

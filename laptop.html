@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#04060b" />
+  <title>Mindy — Laptop Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./laptop.css?v=38" />
+</head>
+<body>
+  <div class="desktop-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-logo" viewBox="0 0 80 80" fill="none" aria-hidden="true">
+          <rect width="80" height="80" rx="22" fill="#0d1424" stroke="rgba(255,255,255,0.14)" stroke-width="2" />
+          <circle cx="40" cy="40" r="24" stroke="rgba(56,189,248,0.22)" stroke-width="4.5" />
+          <path d="M40 16 A24 24 0 1 1 18.8 51.2" stroke="url(#lArc)" stroke-width="5" stroke-linecap="round" />
+          <path d="M30 41 L37 48 L52 32" stroke="#34d399" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+          <defs>
+            <linearGradient id="lArc" x1="16" y1="16" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#38bdf8" />
+              <stop offset="1" stop-color="#34d399" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <div>
+          <div class="brand-title-row">
+            <h1>Mindy</h1>
+            <span class="brand-pill">Laptop</span>
+          </div>
+          <p class="brand-sub">Add &amp; manage tasks synced straight to your iPhone 15 Plus</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="sync-status-btn" class="sync-pill" type="button" title="Pair or sync devices">
+          <span id="sync-dot" class="sync-dot"></span>
+          <span id="sync-label">Connecting…</span>
+        </button>
+        <button id="pair-btn" class="btn btn-secondary" type="button">Pair iPhone</button>
+        <a class="btn btn-ghost" href="./index.html">Wall Display</a>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Column: Quick Add + Invite Scan + Grocery -->
+      <section class="col-left">
+        <!-- Quick Add Task -->
+        <div class="card card-accent">
+          <div class="card-head">
+            <h2>Add Task</h2>
+            <span class="kbd-hint">Press N</span>
+          </div>
+          <form id="laptop-add-form" class="add-form">
+            <div class="field">
+              <label for="l-task-name">Task name</label>
+              <input id="l-task-name" class="input" type="text" maxlength="60" placeholder="e.g. Call dentist, Submit portfolio, Buy milk…" autocomplete="off" required />
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="l-task-time">Time</label>
+                <input id="l-task-time" class="input time-input" type="time" required />
+              </div>
+            </div>
+
+            <div class="quick-times" role="group" aria-label="Quick time presets">
+              <button type="button" class="chip-btn" data-qtime="now">Now</button>
+              <button type="button" class="chip-btn" data-qtime="+15">+15m</button>
+              <button type="button" class="chip-btn" data-qtime="+30">+30m</button>
+              <button type="button" class="chip-btn" data-qtime="+60">+1h</button>
+              <button type="button" class="chip-btn" data-qtime="09:00">09:00</button>
+              <button type="button" class="chip-btn" data-qtime="13:00">13:00</button>
+              <button type="button" class="chip-btn" data-qtime="18:00">18:00</button>
+              <button type="button" class="chip-btn" data-qtime="21:00">21:00</button>
+            </div>
+
+            <div class="field">
+              <label>Icon</label>
+              <div id="emoji-picker" class="emoji-picker" role="group" aria-label="Choose task icon">
+                <button type="button" class="emoji-opt active" data-emoji="📌">📌</button>
+                <button type="button" class="emoji-opt" data-emoji="💻">💻</button>
+                <button type="button" class="emoji-opt" data-emoji="🎯">🎯</button>
+                <button type="button" class="emoji-opt" data-emoji="📞">📞</button>
+                <button type="button" class="emoji-opt" data-emoji="🍳">🍳</button>
+                <button type="button" class="emoji-opt" data-emoji="🧹">🧹</button>
+                <button type="button" class="emoji-opt" data-emoji="🚿">🚿</button>
+                <button type="button" class="emoji-opt" data-emoji="🪴">🪴</button>
+                <button type="button" class="emoji-opt" data-emoji="🧺">🧺</button>
+                <button type="button" class="emoji-opt" data-emoji="🍽️">🍽️</button>
+                <button type="button" class="emoji-opt" data-emoji="🏃">🏃</button>
+                <button type="button" class="emoji-opt" data-emoji="💊">💊</button>
+                <button type="button" class="emoji-opt" data-emoji="🛒">🛒</button>
+                <button type="button" class="emoji-opt" data-emoji="📚">📚</button>
+              </div>
+            </div>
+
+            <button class="btn btn-primary btn-lg" type="submit">Add to iPhone</button>
+          </form>
+        </div>
+
+        <!-- Quick Email / Invite Paste -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Extract from Invite / Email</h2>
+            <span class="sub-tag">AI</span>
+          </div>
+          <p class="card-desc">Paste any Gmail, Zoom, Meet, or Teams invite to auto-add tasks &amp; items.</p>
+          <textarea id="l-invite-input" class="input textarea" rows="3" placeholder="Subject: Product Designer Interview tomorrow at 3:00 PM on Google Meet…"></textarea>
+          <button id="l-invite-btn" class="btn btn-secondary btn-block" type="button">Scan &amp; Add Task</button>
+        </div>
+
+        <!-- Grocery & Checklist -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Grocery &amp; Checklist</h2>
+            <button id="l-groc-clear" class="link-btn" type="button">Clear done</button>
+          </div>
+          <form id="l-groc-form" class="inline-form">
+            <input id="l-groc-input" class="input" type="text" maxlength="60" placeholder="Add milk, eggs, meds…" autocomplete="off" />
+            <button class="btn btn-primary" type="submit">Add</button>
+          </form>
+          <div id="l-groc-list" class="groc-list"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: KPIs + Unified Live Task Schedule -->
+      <section class="col-right">
+        <!-- Stats Strip -->
+        <div class="kpi-row">
+          <div class="kpi">
+            <div id="kpi-pending" class="kpi-val text-accent">0</div>
+            <div class="kpi-label">Pending</div>
+          </div>
+          <div class="kpi">
+            <div id="kpi-done" class="kpi-val text-green">0</div>
+            <div class="kpi-label">Done Today</div>
+          </div>
+          <div class="kpi">
+            <div id="kpi-total" class="kpi-val">0</div>
+            <div class="kpi-label">Total</div>
+          </div>
+          <div class="kpi kpi-progress">
+            <div class="kpi-progress-head">
+              <span class="kpi-label">Progress</span>
+              <span id="kpi-pct" class="kpi-pct-val">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="kpi-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Tasks Card -->
+        <div class="card card-tasks">
+          <div class="tasks-toolbar">
+            <div class="filter-tabs" role="tablist" aria-label="Filter tasks">
+              <button class="filter-tab active" data-filter="all" type="button">All</button>
+              <button class="filter-tab" data-filter="pending" type="button">Pending</button>
+              <button class="filter-tab" data-filter="done" type="button">Done</button>
+            </div>
+            <input id="l-search" class="input search-input" type="search" placeholder="Search tasks… (/)" />
+          </div>
+
+          <div id="l-task-list" class="task-rows"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Pair iPhone Modal -->
+  <div id="pair-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pair-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="pair-title">Pair with your iPhone</h2>
+          <p class="card-desc">Open this link once on your iPhone 15 Plus to keep both devices synced live.</p>
+        </div>
+        <button id="pair-close" class="icon-close" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="pair-section">
+        <label class="pair-label">Your Sync Code</label>
+        <div class="inline-form">
+          <input id="pair-code-display" class="input code-input" type="text" spellcheck="false" autocomplete="off" />
+          <button id="pair-apply-btn" class="btn btn-primary" type="button">Connect</button>
+        </div>
+      </div>
+
+      <div class="pair-section">
+        <label class="pair-label">One-Tap iPhone Pairing Link</label>
+        <div class="link-box">
+          <span id="pair-link-text" class="link-text"></span>
+          <button id="pair-copy-link" class="btn btn-secondary btn-sm" type="button">Copy Link</button>
+        </div>
+        <p class="pair-hint">Tip: AirDrop, WhatsApp, or email this link to your iPhone and open it in Safari.</p>
+      </div>
+
+      <div class="pair-footer">
+        <button id="pair-copy-code" class="btn btn-ghost" type="button">Copy Code</button>
+        <button id="pair-sync-now" class="btn btn-secondary" type="button">Sync Now</button>
+        <button id="pair-new-code" class="btn btn-ghost" type="button">New Code</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="l-toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="./laptop.js?v=38"></script>
+</body>
+</html>

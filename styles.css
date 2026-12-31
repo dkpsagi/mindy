@@ -1483,6 +1483,13 @@ body.voice-first .now-actions {
   line-height: 1.42;
 }
 
+.code-input {
+  font-family: "SF Mono", "Menlo", monospace;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
 .grocery-add-row {
   display: flex;
   gap: 8px;

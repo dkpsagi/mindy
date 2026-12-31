@@ -1,5 +1,6 @@
 (() => {
   const STORAGE_KEY = 'adhd_home_anchor_v1';
+  const SYNC_CODE_KEY = 'mindy_sync_code_v1';
 
   const DEFAULT_TASKS = [
     // Default Daily Tasks
@@ -16,6 +17,9 @@
     tasks: DEFAULT_TASKS,
     completions: {}, // { [taskId]: "YYYY-MM-DD" (anchor day, resets at 4 AM) }
     lastDoneTs: {},  // { [taskId]: timestamp_ms }
+    unmarkedAt: {},  // { [taskId]: timestamp_ms }
+    deletedTaskIds: {}, // { [taskId]: timestamp_ms }
+    deletedGroceryIds: {}, // { [groceryId]: timestamp_ms }
     historyLog: [],  // [{ date: "YYYY-MM-DD", taskId: string, ts: number }]
     snoozedUntil: {}, // { [taskId]: timestamp_ms }
     alertedForCycle: {}, // { [taskId]: "YYYY-MM-DD" }
@@ -140,6 +144,10 @@
     optNudge: document.getElementById('opt-nudge'),
     optQuiet: document.getElementById('opt-quiet'),
     optGeminiKey: document.getElementById('opt-gemini-key'),
+    optSyncCode: document.getElementById('opt-sync-code'),
+    saveSyncCodeBtn: document.getElementById('save-sync-code-btn'),
+    copyLaptopUrlBtn: document.getElementById('copy-laptop-url-btn'),
+    syncCodeStatus: document.getElementById('sync-code-status'),
     optCalUrls: document.getElementById('opt-cal-urls'),
     syncCalBtn: document.getElementById('sync-cal-btn'),
     optEmailPaste: document.getElementById('opt-email-paste'),
@@ -169,6 +177,9 @@
         ...parsed,
         completions: parsed.completions && typeof parsed.completions === 'object' ? parsed.completions : {},
         lastDoneTs: parsed.lastDoneTs && typeof parsed.lastDoneTs === 'object' ? parsed.lastDoneTs : {},
+        unmarkedAt: parsed.unmarkedAt && typeof parsed.unmarkedAt === 'object' ? parsed.unmarkedAt : {},
+        deletedTaskIds: parsed.deletedTaskIds && typeof parsed.deletedTaskIds === 'object' ? parsed.deletedTaskIds : {},
+        deletedGroceryIds: parsed.deletedGroceryIds && typeof parsed.deletedGroceryIds === 'object' ? parsed.deletedGroceryIds : {},
         snoozedUntil: parsed.snoozedUntil && typeof parsed.snoozedUntil === 'object' ? parsed.snoozedUntil : {},
         alertedForCycle: parsed.alertedForCycle && typeof parsed.alertedForCycle === 'object' ? parsed.alertedForCycle : {},
         nudgedForCycle: parsed.nudgedForCycle && typeof parsed.nudgedForCycle === 'object' ? parsed.nudgedForCycle : {},
@@ -192,8 +203,145 @@
     }
   }
 
-  function saveState() {
+  // Cross-device cloud sync (Mumbai private Vercel Blob via /api/sync-state)
+  let cloudSyncCode = initCloudSyncCode();
+  let cloudPushTimer = null;
+  let cloudBusy = false;
+
+  function generateSyncCode() {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+    return `MINDY-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+  }
+
+  function normalizeSyncCode(raw) {
+    const clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').trim();
+    return clean.length >= 6 && clean.length <= 64 ? clean : null;
+  }
+
+  function initCloudSyncCode() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = normalizeSyncCode(params.get('sync'));
+      if (fromUrl) {
+        localStorage.setItem(SYNC_CODE_KEY, fromUrl);
+        params.delete('sync');
+        const nextUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+        history.replaceState(null, '', nextUrl);
+        return fromUrl;
+      }
+      const existing = normalizeSyncCode(localStorage.getItem(SYNC_CODE_KEY));
+      if (existing) return existing;
+      const created = generateSyncCode();
+      localStorage.setItem(SYNC_CODE_KEY, created);
+      return created;
+    } catch {
+      return null;
+    }
+  }
+
+  function buildSyncPayload() {
+    return {
+      tasks: state.tasks,
+      completions: state.completions,
+      lastDoneTs: state.lastDoneTs,
+      unmarkedAt: state.unmarkedAt || {},
+      snoozedUntil: state.snoozedUntil,
+      historyLog: state.historyLog,
+      groceries: state.groceries,
+      deletedTaskIds: state.deletedTaskIds || {},
+      deletedGroceryIds: state.deletedGroceryIds || {}
+    };
+  }
+
+  function setCloudStatus(text) {
+    if (els.syncCodeStatus) els.syncCodeStatus.textContent = text;
+  }
+
+  function applyCloudState(remote) {
+    if (!remote || typeof remote !== 'object') return false;
+    const prevTasksSig = (state.tasks || []).map((t) => `${t.id}:${t.name}:${t.time}:${t.updatedAt || 0}`).join('|');
+    const prevCompSig = JSON.stringify(state.completions || {});
+    const prevGrocSig = JSON.stringify(state.groceries || {});
+
+    if (Array.isArray(remote.tasks)) state.tasks = remote.tasks;
+    if (remote.completions && typeof remote.completions === 'object') state.completions = remote.completions;
+    if (remote.lastDoneTs && typeof remote.lastDoneTs === 'object') state.lastDoneTs = remote.lastDoneTs;
+    if (remote.unmarkedAt && typeof remote.unmarkedAt === 'object') state.unmarkedAt = remote.unmarkedAt;
+    if (remote.snoozedUntil && typeof remote.snoozedUntil === 'object') state.snoozedUntil = remote.snoozedUntil;
+    if (Array.isArray(remote.historyLog)) state.historyLog = remote.historyLog;
+    if (Array.isArray(remote.groceries)) state.groceries = remote.groceries;
+    if (remote.deletedTaskIds && typeof remote.deletedTaskIds === 'object') state.deletedTaskIds = remote.deletedTaskIds;
+    if (remote.deletedGroceryIds && typeof remote.deletedGroceryIds === 'object') state.deletedGroceryIds = remote.deletedGroceryIds;
+
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+    const nextTasksSig = (state.tasks || []).map((t) => `${t.id}:${t.name}:${t.time}:${t.updatedAt || 0}`).join('|');
+    const nextCompSig = JSON.stringify(state.completions || {});
+    const nextGrocSig = JSON.stringify(state.groceries || {});
+    return prevTasksSig !== nextTasksSig || prevCompSig !== nextCompSig || prevGrocSig !== nextGrocSig;
+  }
+
+  async function pushCloudState() {
+    if (!cloudSyncCode) return;
+    cloudBusy = true;
+    setCloudStatus('Syncing…');
+    try {
+      const res = await fetch('/api/sync-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cloudSyncCode, state: buildSyncPayload() })
+      });
+      if (!res.ok) throw new Error('Sync push failed');
+      const data = await res.json();
+      if (data && data.state) {
+        const changed = applyCloudState(data.state);
+        if (changed) {
+          render();
+          renderGroceries();
+        }
+      }
+      setCloudStatus(`Synced · Live (${cloudSyncCode})`);
+    } catch {
+      setCloudStatus('Offline — saved locally');
+    } finally {
+      cloudBusy = false;
+    }
+  }
+
+  async function pullCloudState(pushIfMissing = false) {
+    if (!cloudSyncCode || cloudBusy) return;
+    try {
+      const res = await fetch(`/api/sync-state?code=${encodeURIComponent(cloudSyncCode)}`);
+      if (!res.ok) throw new Error('Sync pull failed');
+      const data = await res.json();
+      if (data && data.exists && data.state) {
+        const prevCount = state.tasks.length;
+        const changed = applyCloudState(data.state);
+        if (changed) {
+          render();
+          renderGroceries();
+          if (state.tasks.length > prevCount) {
+            showToast('Synced new task from laptop');
+          }
+        }
+        setCloudStatus(`Synced · Live (${cloudSyncCode})`);
+      } else if (pushIfMissing) {
+        await pushCloudState();
+      }
+    } catch {
+      setCloudStatus('Offline — saved locally');
+    }
+  }
+
+  function saveState(skipCloud = false) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (!skipCloud && cloudSyncCode) {
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(pushCloudState, 250);
+    }
   }
 
   // Anchor day resets at 4:00 AM so late-night tasks still count for "today"
@@ -943,7 +1091,8 @@
     const prevFocus = pickFocusTask(new Date());
     const today = getAnchorDay();
     delete state.completions[taskId];
-    delete state.lastDoneTs[taskId];
+    if (!state.unmarkedAt) state.unmarkedAt = {};
+    state.unmarkedAt[taskId] = Date.now();
     if (Array.isArray(state.historyLog)) {
       state.historyLog = state.historyLog.filter((e) => !(e.date === today && e.taskId === taskId));
     }
@@ -1371,6 +1520,7 @@
       `;
       row.addEventListener('click', () => {
         g.done = !g.done;
+        g.updatedAt = Date.now();
         saveState();
         renderGroceries();
       });
@@ -1573,6 +1723,7 @@
     els.optNudge.checked = state.settings.nudgeEnabled;
     els.optQuiet.checked = state.settings.quietHoursEnabled;
     if (els.optGeminiKey) els.optGeminiKey.value = state.settings.geminiKey || '';
+    if (els.optSyncCode) els.optSyncCode.value = cloudSyncCode || '';
     if (els.optCalUrls) els.optCalUrls.value = (state.calendarUrls || []).join('\n');
 
     els.scheduleEditor.innerHTML = '';
@@ -1585,6 +1736,7 @@
       `;
       row.querySelector('input').addEventListener('change', (e) => {
         task.time = e.target.value;
+        task.updatedAt = Date.now();
         delete state.alertedForCycle[task.id];
         delete state.nudgedForCycle[task.id];
         saveState();
@@ -1600,9 +1752,12 @@
 
   // Auto-resume AudioContext & wake lock on return from iOS sleep / tab switch / tap
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && soundArmed) {
-      ensureAudioContext();
-      requestWakeLock();
+    if (document.visibilityState === 'visible') {
+      pullCloudState(false);
+      if (soundArmed) {
+        ensureAudioContext();
+        requestWakeLock();
+      }
     }
   });
   window.addEventListener('pageshow', () => {
@@ -1653,7 +1808,8 @@
         type: 'oneoff',
         onlyDate: getAnchorDay(),
         time,
-        hasTimer: false
+        hasTimer: false,
+        updatedAt: Date.now()
       });
       saveState();
       els.addTaskModal.classList.add('hidden');
@@ -1757,7 +1913,15 @@
   }
   if (els.groceryClearBtn) {
     els.groceryClearBtn.addEventListener('click', () => {
-      state.groceries = (state.groceries || []).filter((g) => !g.done);
+      const now = Date.now();
+      if (!state.deletedGroceryIds) state.deletedGroceryIds = {};
+      state.groceries = (state.groceries || []).filter((g) => {
+        if (g.done) {
+          state.deletedGroceryIds[g.id] = now;
+          return false;
+        }
+        return true;
+      });
       saveState();
       renderGroceries();
     });
@@ -1816,6 +1980,31 @@
     });
   }
 
+  if (els.saveSyncCodeBtn && els.optSyncCode) {
+    els.saveSyncCodeBtn.addEventListener('click', async () => {
+      const next = normalizeSyncCode(els.optSyncCode.value);
+      if (!next) {
+        showToast('Enter a valid sync code (6+ letters/numbers)');
+        return;
+      }
+      cloudSyncCode = next;
+      localStorage.setItem(SYNC_CODE_KEY, cloudSyncCode);
+      await pullCloudState(true);
+      showToast(`Paired with ${cloudSyncCode}`);
+    });
+  }
+  if (els.copyLaptopUrlBtn) {
+    els.copyLaptopUrlBtn.addEventListener('click', async () => {
+      const url = `${window.location.origin}/laptop?sync=${encodeURIComponent(cloudSyncCode || '')}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Copied Laptop Dashboard link');
+      } catch {
+        showToast(url);
+      }
+    });
+  }
+
   if (els.optGeminiKey) {
     els.optGeminiKey.addEventListener('change', (e) => {
       state.settings.geminiKey = e.target.value.trim();
@@ -1825,6 +2014,11 @@
   }
 
   els.resetTodayBtn.addEventListener('click', () => {
+    const now = Date.now();
+    if (!state.unmarkedAt) state.unmarkedAt = {};
+    for (const id of Object.keys(state.completions || {})) {
+      state.unmarkedAt[id] = now;
+    }
     state.completions = {};
     state.snoozedUntil = {};
     state.alertedForCycle = {};
@@ -1867,14 +2061,16 @@
   }
   mountMotionWhenReady();
 
-  // Tick every 5 seconds, run smooth RAF marquee, & auto-sync calendars every 10 min
+  // Tick every 5 seconds, run smooth RAF marquee, sync with laptop dashboard & calendars
   render();
+  pullCloudState(true);
   syncCalendars(false);
   requestAnimationFrame(tickMarquee);
   setInterval(() => {
     const now = new Date();
     render();
     checkAlerts(now);
+    pullCloudState(false);
   }, 5000);
   setInterval(() => syncCalendars(false), 10 * 60 * 1000);
 })();
