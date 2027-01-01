@@ -36,6 +36,7 @@
       zoomIcs: '',
       icloudIcs: ''
     },
+    location: { at: null, since: 0, home: null, auto: false }, // this phone only; never synced
     lowEnergyDay: null,  // "YYYY-MM-DD" when minimum-day mode is active
     eveningRecapDay: null, // "YYYY-MM-DD" when 21:30 wins recap already spoke
     settings: {
@@ -78,11 +79,6 @@
     voiceHeard: document.getElementById('voice-heard'),
     voiceReply: document.getElementById('voice-reply'),
     testSoundBtn: document.getElementById('test-sound-btn'),
-    settingsBtn: document.getElementById('settings-btn'),
-    statsBtn: document.getElementById('stats-btn'),
-    syncHubBtn: document.getElementById('sync-hub-btn'),
-    syncModal: document.getElementById('sync-modal'),
-    closeSyncBtn: document.getElementById('close-sync-btn'),
     syncAllBtn: document.getElementById('sync-all-btn'),
     syncStatusLine: document.getElementById('sync-status-line'),
     signinGmailBtn: document.getElementById('signin-gmail-btn'),
@@ -99,15 +95,10 @@
     badgeIcloud: document.getElementById('badge-icloud'),
     syncInvitePaste: document.getElementById('sync-invite-paste'),
     syncInviteBtn: document.getElementById('sync-invite-btn'),
-    listsBtn: document.getElementById('lists-btn'),
-    listsModal: document.getElementById('lists-modal'),
-    closeListsBtn: document.getElementById('close-lists-btn'),
     groceryInput: document.getElementById('grocery-input'),
     groceryAddBtn: document.getElementById('grocery-add-btn'),
     groceryList: document.getElementById('grocery-list'),
     groceryClearBtn: document.getElementById('grocery-clear-btn'),
-    statsModal: document.getElementById('stats-modal'),
-    closeStatsBtn: document.getElementById('close-stats-btn'),
     kpiTotal: document.getElementById('kpi-total'),
     kpiDays: document.getElementById('kpi-days'),
     kpiStreak: document.getElementById('kpi-streak'),
@@ -127,6 +118,28 @@
     nowDoneBtn: document.getElementById('now-done-btn'),
     nowSnoozeBtn: document.getElementById('now-snooze-btn'),
     nowSkipBtn: document.getElementById('now-skip-btn'),
+    views: document.querySelectorAll('.view'),
+    navBtns: document.querySelectorAll('[data-nav]'),
+    moreTabs: document.querySelectorAll('[data-more-tab]'),
+    todayDock: document.getElementById('today-dock'),
+    awayCard: document.getElementById('away-card'),
+    markHomeBtn: document.getElementById('mark-home-btn'),
+    awayCarryBtn: document.getElementById('away-carry-btn'),
+    awayGpsBtn: document.getElementById('away-gps-btn'),
+    locationChip: document.getElementById('location-chip'),
+    locationLabel: document.getElementById('location-label'),
+    locationModal: document.getElementById('location-modal'),
+    locationModalSub: document.getElementById('location-modal-sub'),
+    closeLocationBtn: document.getElementById('close-location-btn'),
+    locHomeBtn: document.getElementById('loc-home-btn'),
+    locOutBtn: document.getElementById('loc-out-btn'),
+    locAuto: document.getElementById('loc-auto'),
+    locAutoDesc: document.getElementById('loc-auto-desc'),
+    homeLocStatus: document.getElementById('home-loc-status'),
+    setHomeSpotBtn: document.getElementById('set-home-spot-btn'),
+    clearHomeSpotBtn: document.getElementById('clear-home-spot-btn'),
+    tasksAddBtn: document.getElementById('tasks-add-btn'),
+    tasksSummary: document.getElementById('tasks-summary'),
     newTaskRepeat: document.getElementById('new-task-repeat'),
     listTabs: document.querySelectorAll('[data-list-tab]'),
     listPaneGrocery: document.getElementById('list-pane-grocery'),
@@ -154,8 +167,6 @@
     addTaskForm: document.getElementById('add-task-form'),
     newTaskName: document.getElementById('new-task-name'),
     newTaskTime: document.getElementById('new-task-time'),
-    settingsModal: document.getElementById('settings-modal'),
-    closeSettingsBtn: document.getElementById('close-settings-btn'),
     optVoice: document.getElementById('opt-voice'),
     optNudge: document.getElementById('opt-nudge'),
     optQuiet: document.getElementById('opt-quiet'),
@@ -207,6 +218,7 @@
         deletedListItemIds: parsed.deletedListItemIds && typeof parsed.deletedListItemIds === 'object' ? parsed.deletedListItemIds : {},
         calendarUrls: Array.isArray(parsed.calendarUrls) ? parsed.calendarUrls : [],
         connections: { ...DEFAULT_STATE.connections, ...(parsed.connections || {}) },
+        location: { ...DEFAULT_STATE.location, ...(parsed.location || {}) },
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
       };
       // Sync default task list once to the 7 confirmed defaults while keeping custom tasks & history
@@ -481,9 +493,9 @@
     requestWakeLock();
     playChime('success');
     const focus = pickFocusTask(new Date());
-    if (focus && window.TaskSoundscape && !isQuietHours()) {
+    if (focus && window.TaskSoundscape && !isQuietHours() && isAtHome()) {
       setTimeout(() => {
-        if (!soundArmed || isQuietHours()) return;
+        if (!soundArmed || isQuietHours() || !isAtHome()) return;
         window.TaskSoundscape.playTaskSound(focus.id, 30, audioCtx);
       }, 450);
     }
@@ -496,7 +508,11 @@
   function playChime(kind = 'alert') {
     if (!soundArmed || !audioCtx) return;
     ensureAudioContext();
-    if (kind !== 'success' && isQuietHours()) return;
+    if (kind !== 'success' && kind !== 'home' && isQuietHours()) return;
+    if (window.TaskSoundscape && window.TaskSoundscape.playUiSound) {
+      window.TaskSoundscape.playUiSound(kind, audioCtx);
+      return;
+    }
 
     const now = audioCtx.currentTime;
     const notes = kind === 'celebrate'
@@ -888,6 +904,20 @@
       return;
     }
 
+    // 2a. Where am I: "I'm home", "I'm back", "heading out", "leaving"
+    if (/\b(i'?m|i am) (home|back)\b|\bback home\b/.test(cmd)) {
+      setLocation('home');
+      voiceRespond('Welcome home.');
+      return;
+    }
+    if (/\b(heading out|leaving|going out|i'?m out)\b/.test(cmd)) {
+      setLocation('out');
+      activeListTab = 'carry';
+      showView('lists');
+      voiceRespond('Okay, tasks are paused until you are home. Here is what to carry.');
+      return;
+    }
+
     // 2b. Skip this time: "skip", "skip laundry", "not today"
     if (cmd.includes('skip') || cmd.includes('not today')) {
       const target = matchedTask || pickFocusTask();
@@ -1095,7 +1125,7 @@
 
   function scheduleNextTaskSound(delayMs = 850) {
     clearTimeout(nextTaskSoundTimer);
-    if (!soundArmed || isQuietHours() || !window.TaskSoundscape) return;
+    if (!soundArmed || isQuietHours() || !window.TaskSoundscape || !isAtHome()) return;
     const nextFocus = pickFocusTask(new Date());
     if (!nextFocus) return;
     const targetId = nextFocus.id;
@@ -1133,7 +1163,8 @@
       els.nowCard.classList.remove('is-celebrating');
       void els.nowCard.offsetWidth;
       els.nowCard.classList.add('is-celebrating');
-      setTimeout(() => els.nowCard.classList.remove('is-celebrating'), 700);
+      setTimeout(() => els.nowCard.classList.remove('is-celebrating'), 900);
+      burstConfetti(els.nowCard, allCleared ? 28 : 14);
     }
     if (allCleared) {
       showToast('🎉 All tasks done! Celebrate your win!');
@@ -1143,6 +1174,26 @@
     }
     render();
     if (!allCleared) scheduleNextTaskSound(850);
+  }
+
+  // Small, quick burst of soft dots from the Done button (skipped when reduced motion is on)
+  function burstConfetti(anchor, count = 14) {
+    if (!anchor || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = document.createElement('div');
+    layer.className = 'burst';
+    const colors = ['#6bd8cb', '#9ef2e6', '#ffddb8', '#c8f7f0', '#f5d08a'];
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('i');
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const dist = 60 + Math.random() * 70;
+      dot.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+      dot.style.setProperty('--dy', `${Math.sin(angle) * dist - 30}px`);
+      dot.style.setProperty('--d', `${0.55 + Math.random() * 0.35}s`);
+      dot.style.background = colors[i % colors.length];
+      layer.appendChild(dot);
+    }
+    anchor.appendChild(layer);
+    setTimeout(() => layer.remove(), 1100);
   }
 
   function unmarkTaskDone(taskId) {
@@ -1194,6 +1245,7 @@
     if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     const repeat = window.MindySchedule.repeatOf(task);
+    playChime('skip');
     showToast(repeat === 'oneoff' ? `Skipped ${task.name}` : `Skipped ${task.name} this time`);
     render();
     scheduleNextTaskSound(250);
@@ -1230,7 +1282,7 @@
   }
 
   function checkAlerts(now = new Date()) {
-    if (!soundArmed || isQuietHours(now)) return;
+    if (!soundArmed || isQuietHours(now) || !isAtHome()) return;
     const today = getAnchorDay(now);
 
     for (const task of state.tasks) {
@@ -1352,13 +1404,30 @@
     els.soundPill.className = 'icon-btn ' + (quiet ? 'is-quiet' : soundArmed ? '' : 'is-muted');
     els.soundPill.innerHTML = quiet ? SVG_MOON : soundArmed ? SVG_SOUND : SVG_MUTED;
     if (els.voicePill) {
-      els.voicePill.className = 'pill ' + (voiceListening ? 'pill-listening' : 'pill-muted');
+      els.voicePill.className = 'nav-voice pill ' + (voiceListening ? 'pill-listening' : 'pill-muted');
       els.voiceLabel.textContent = voiceListening ? 'Listening' : 'Off';
     }
     if (els.voiceConsole) {
       els.voiceConsole.classList.toggle('hidden', !voiceListening);
     }
     document.body.classList.toggle('voice-first', voiceListening);
+
+    // Home gate: tasks appear only once the person marks themselves at home
+    const atHome = isAtHome();
+    renderLocationChip();
+    document.body.classList.toggle('is-away', !atHome);
+    els.awayCard.classList.toggle('hidden', atHome);
+    els.nowCard.classList.toggle('hidden', !atHome);
+    els.todayDock.classList.toggle('hidden', !atHome);
+    if (!atHome) {
+      document.body.dataset.state = 'away';
+      els.marqueeBanner.classList.remove('state-calm', 'state-due', 'state-overdue', 'state-all-done');
+      els.marqueeBanner.classList.add('state-away');
+      setMarqueeText('MINDY  •  MARK YOURSELF AT HOME TO SEE TODAY\'S TASKS  •  ');
+      if (window.TaskMotion) window.TaskMotion.setScene('default');
+      return;
+    }
+    els.marqueeBanner.classList.remove('state-away');
 
     // Focus Hero Card & Running Marquee Banner
     const focus = pickFocusTask(now);
@@ -1980,38 +2049,274 @@
     if (els.optSyncCode) els.optSyncCode.value = cloudSyncCode || '';
     if (els.optCalUrls) els.optCalUrls.value = (state.calendarUrls || []).join('\n');
 
-    els.scheduleEditor.innerHTML = '';
-    for (const task of state.tasks) {
-      const row = document.createElement('div');
-      row.className = 'sched-row';
-      row.innerHTML = `
-        <label>${escapeHtml(task.emoji)} ${escapeHtml(task.name)}</label>
-        <div class="sched-controls">
-          <select class="sched-repeat" aria-label="How often">${repeatOptions(window.MindySchedule.repeatOf(task))}</select>
-          <input type="time" value="${escapeHtml(task.time)}" data-id="${escapeHtml(task.id)}" />
-        </div>
-      `;
-      row.querySelector('select').addEventListener('change', (e) => {
-        task.type = e.target.value;
-        if (!task.startDate) task.startDate = getAnchorDay();
-        task.onlyDate = task.onlyDate || getAnchorDay();
-        task.updatedAt = Date.now();
-        saveState();
-        render();
-        showToast(`${task.name}: ${window.MindySchedule.label(task.type).toLowerCase()}`);
-      });
-      row.querySelector('input').addEventListener('change', (e) => {
-        task.time = e.target.value;
-        task.updatedAt = Date.now();
-        delete state.alertedForCycle[task.id];
-        delete state.nudgedForCycle[task.id];
-        saveState();
-        render();
-      });
-      els.scheduleEditor.appendChild(row);
-    }
-    els.settingsModal.classList.remove('hidden');
+    renderLocationSettings();
   }
+
+  // ── Tasks screen: every task, grouped by how often it comes back ──
+  function renderTaskManager() {
+    const S = window.MindySchedule;
+    const today = getAnchorDay();
+    els.scheduleEditor.innerHTML = '';
+    const dueNow = state.tasks.filter((t) => isTaskDueToday(t) && !isTaskDoneForCycle(t)).length;
+    if (els.tasksSummary) {
+      els.tasksSummary.textContent = state.tasks.length
+        ? `${state.tasks.length} ${state.tasks.length === 1 ? 'task' : 'tasks'} · ${dueNow} open today`
+        : 'Nothing yet. Add the first one.';
+    }
+    for (const rep of S.REPEATS) {
+      const group = state.tasks
+        .filter((t) => S.repeatOf(t) === rep.id)
+        .sort((a, b) => a.time.localeCompare(b.time));
+      if (!group.length) continue;
+      const section = document.createElement('section');
+      section.className = 'task-group';
+      section.innerHTML = `<h3 class="task-group-title">${escapeHtml(rep.label)} <span>${group.length}</span></h3>`;
+      for (const task of group) {
+        const done = state.completions[task.id] === today;
+        const skipped = isTaskSkippedToday(task);
+        const open = isTaskDueToday(task) && !isTaskDoneForCycle(task);
+        const statusText = done ? 'Done today' : skipped ? 'Skipped today' : open ? 'Today' : '';
+        const row = document.createElement('div');
+        row.className = 'sched-row' + (done || skipped ? ' is-handled' : '');
+        row.innerHTML = `
+          <div class="sched-main">
+            <span class="sched-emoji" aria-hidden="true">${escapeHtml(task.emoji || '📌')}</span>
+            <div class="sched-text">
+              <div class="sched-name">${escapeHtml(task.name)}</div>
+              ${statusText ? `<div class="sched-status">${statusText}</div>` : ''}
+            </div>
+            <button class="row-btn" type="button" data-act="del" aria-label="Delete ${escapeHtml(task.name)}">✕</button>
+          </div>
+          <div class="sched-controls">
+            <select class="sched-repeat" aria-label="How often">${repeatOptions(S.repeatOf(task))}</select>
+            <input type="time" value="${escapeHtml(task.time)}" aria-label="Time" />
+          </div>
+        `;
+        row.querySelector('select').addEventListener('change', (e) => {
+          task.type = e.target.value;
+          if (!task.startDate) task.startDate = today;
+          task.onlyDate = task.onlyDate || today;
+          task.updatedAt = Date.now();
+          saveState();
+          render();
+          renderTaskManager();
+          showToast(`${task.name}: ${S.label(task.type).toLowerCase()}`);
+        });
+        row.querySelector('input').addEventListener('change', (e) => {
+          task.time = e.target.value;
+          task.updatedAt = Date.now();
+          delete state.alertedForCycle[task.id];
+          delete state.nudgedForCycle[task.id];
+          saveState();
+          render();
+        });
+        row.querySelector('[data-act="del"]').addEventListener('click', () => {
+          if (!window.confirm(`Delete "${task.name}"?`)) return;
+          state.tasks = state.tasks.filter((t) => t.id !== task.id);
+          if (!state.deletedTaskIds) state.deletedTaskIds = {};
+          state.deletedTaskIds[task.id] = Date.now();
+          saveState();
+          render();
+          renderTaskManager();
+          showToast(`Deleted ${task.name}`);
+        });
+        section.appendChild(row);
+      }
+      els.scheduleEditor.appendChild(section);
+    }
+  }
+
+  // ── Bottom navigation ──
+  let activeView = 'home';
+  let activeMoreTab = 'activity';
+
+  function showView(name) {
+    if (!['home', 'tasks', 'lists', 'more'].includes(name)) name = 'home';
+    const changed = name !== activeView;
+    activeView = name;
+    document.body.dataset.view = name;
+    els.views.forEach((v) => v.classList.toggle('is-active', v.dataset.view === name));
+    els.navBtns.forEach((b) => {
+      const on = b.dataset.nav === name;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    if (name === 'tasks') renderTaskManager();
+    if (name === 'lists') setListTab(activeListTab);
+    if (name === 'more') showMoreTab(activeMoreTab);
+    if (name === 'home') render();
+    if (changed) playChime('tap');
+  }
+
+  function showMoreTab(tab) {
+    activeMoreTab = tab;
+    els.moreTabs.forEach((b) => b.classList.toggle('active', b.dataset.moreTab === tab));
+    ['activity', 'sync', 'settings'].forEach((id) => {
+      const pane = document.getElementById(`more-${id}`);
+      if (pane) pane.classList.toggle('hidden', id !== tab);
+    });
+    if (tab === 'activity') renderStatsModal();
+    if (tab === 'sync') renderSyncModal();
+    if (tab === 'settings') openSettings();
+  }
+
+  els.navBtns.forEach((b) => b.addEventListener('click', () => showView(b.dataset.nav)));
+  els.moreTabs.forEach((b) => b.addEventListener('click', () => { showMoreTab(b.dataset.moreTab); playChime('tap'); }));
+  if (els.tasksAddBtn) els.tasksAddBtn.addEventListener('click', () => openAddTaskModal());
+
+  // ── At home? Tasks show only after the person marks themselves at home ──
+  const HOME_RADIUS_M = 150;
+  let geoWatchId = null;
+
+  function isAtHome() {
+    return Boolean(state.location && state.location.at === 'home');
+  }
+
+  function setLocation(at, source = 'manual') {
+    const prev = state.location.at;
+    state.location.at = at;
+    state.location.since = Date.now();
+    saveState(true);
+    if (prev === at) { render(); return; }
+    if (at === 'home') {
+      ensureAudioContext();
+      playChime('home');
+      showToast(source === 'gps' ? 'Welcome home — you’re back' : 'Welcome home');
+      if (els.nowCard) {
+        els.nowCard.classList.remove('is-arriving');
+        void els.nowCard.offsetWidth;
+        els.nowCard.classList.add('is-arriving');
+        setTimeout(() => els.nowCard.classList.remove('is-arriving'), 900);
+      }
+      render();
+      scheduleNextTaskSound(900);
+    } else {
+      clearTimeout(nextTaskSoundTimer);
+      if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
+      playChime('skip');
+      showToast(source === 'gps' ? 'You’ve left home — tasks are paused' : 'Tasks paused until you’re home');
+      render();
+    }
+  }
+
+  function renderLocationChip() {
+    const home = isAtHome();
+    els.locationChip.classList.toggle('is-home', home);
+    els.locationChip.classList.toggle('is-away', !home);
+    els.locationLabel.textContent = home ? 'At home' : state.location.at === 'out' ? 'Out' : 'Not at home';
+  }
+
+  function distanceMeters(a, b) {
+    const R = 6371000;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function handlePosition(pos) {
+    const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const home = state.location.home;
+    if (!home) return;
+    const d = distanceMeters(here, home);
+    if (d <= HOME_RADIUS_M && !isAtHome()) setLocation('home', 'gps');
+    else if (d > HOME_RADIUS_M + 80 && isAtHome()) setLocation('out', 'gps');
+  }
+
+  function startGeoWatch() {
+    if (!('geolocation' in navigator) || geoWatchId !== null) return;
+    geoWatchId = navigator.geolocation.watchPosition(handlePosition, () => {}, {
+      enableHighAccuracy: false, maximumAge: 60000, timeout: 30000
+    });
+  }
+
+  function stopGeoWatch() {
+    if (geoWatchId !== null && 'geolocation' in navigator) navigator.geolocation.clearWatch(geoWatchId);
+    geoWatchId = null;
+  }
+
+  // Save the current spot as home (asks for location permission once)
+  function useThisSpotAsHome(then) {
+    if (!('geolocation' in navigator)) {
+      showToast('This browser can’t share location — use “I’m home” instead');
+      return;
+    }
+    showToast('Finding this spot…');
+    navigator.geolocation.getCurrentPosition((pos) => {
+      state.location.home = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0) };
+      state.location.auto = true;
+      saveState(true);
+      startGeoWatch();
+      renderLocationSettings();
+      setLocation('home', 'manual');
+      showToast('Home saved — Mindy will notice when you’re back');
+      if (then) then();
+    }, () => {
+      showToast('Location not allowed — you can still tap “I’m home”');
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+
+  function renderLocationSettings() {
+    const L = state.location;
+    const text = L.home
+      ? `Home spot saved. ${L.auto ? 'Mindy notices when you arrive or leave.' : 'Automatic check-in is off.'}`
+      : 'No home spot saved. Tap “I’m home” when you arrive, or save this spot.';
+    if (els.homeLocStatus) els.homeLocStatus.textContent = text;
+    if (els.clearHomeSpotBtn) els.clearHomeSpotBtn.classList.toggle('hidden', !L.home);
+    if (els.locAuto) els.locAuto.checked = Boolean(L.home && L.auto);
+    if (els.locAutoDesc) {
+      els.locAutoDesc.textContent = L.home
+        ? 'Uses your location on this phone only. Nothing is sent anywhere.'
+        : 'Saves where you are now as home. Location stays on this phone.';
+    }
+  }
+
+  function openLocationModal() {
+    renderLocationSettings();
+    const home = isAtHome();
+    els.locHomeBtn.classList.toggle('hidden', home);
+    els.locOutBtn.classList.toggle('hidden', !home);
+    els.locationModalSub.textContent = home ? 'You’re marked at home' : 'Home tasks show only when you’re at home';
+    els.locationModal.classList.remove('hidden');
+  }
+
+  els.locationChip.addEventListener('click', openLocationModal);
+  els.closeLocationBtn.addEventListener('click', () => els.locationModal.classList.add('hidden'));
+  els.markHomeBtn.addEventListener('click', () => setLocation('home'));
+  els.locHomeBtn.addEventListener('click', () => { els.locationModal.classList.add('hidden'); setLocation('home'); });
+  els.locOutBtn.addEventListener('click', () => {
+    els.locationModal.classList.add('hidden');
+    setLocation('out');
+    activeListTab = 'carry';
+    showView('lists');
+  });
+  els.awayCarryBtn.addEventListener('click', () => { activeListTab = 'carry'; showView('lists'); });
+  els.awayGpsBtn.addEventListener('click', () => useThisSpotAsHome());
+  els.locAuto.addEventListener('change', (e) => {
+    if (e.target.checked) {
+      if (!state.location.home) { useThisSpotAsHome(); return; }
+      state.location.auto = true;
+      startGeoWatch();
+    } else {
+      state.location.auto = false;
+      stopGeoWatch();
+    }
+    saveState(true);
+    renderLocationSettings();
+  });
+  if (els.setHomeSpotBtn) els.setHomeSpotBtn.addEventListener('click', () => useThisSpotAsHome());
+  if (els.clearHomeSpotBtn) {
+    els.clearHomeSpotBtn.addEventListener('click', () => {
+      state.location.home = null;
+      state.location.auto = false;
+      stopGeoWatch();
+      saveState(true);
+      renderLocationSettings();
+      showToast('Home spot forgotten');
+    });
+  }
+  if (state.location.home && state.location.auto) startGeoWatch();
 
   // Event Listeners
   els.armBtn.addEventListener('click', () => armAudio(false));
@@ -2035,7 +2340,7 @@
     }
   }, { passive: true });
   // Tap backdrop outside bottom sheet to dismiss any open modal
-  [els.addTaskModal, els.syncModal, els.listsModal, els.statsModal, els.settingsModal].forEach((modal) => {
+  [els.addTaskModal, els.locationModal].forEach((modal) => {
     if (!modal) return;
     modal.addEventListener('click', (e) => {
       if (e.target === modal) modal.classList.add('hidden');
@@ -2083,6 +2388,7 @@
       saveState();
       els.addTaskModal.classList.add('hidden');
       render();
+      if (activeView === 'tasks') renderTaskManager();
       showToast(repeat === 'oneoff' ? `Added ${name} • ${time}` : `Added ${name} • ${window.MindySchedule.label(repeat).toLowerCase()} at ${time}`);
       const nextFocus = pickFocusTask(new Date());
       if (nextFocus && (!prevFocus || nextFocus.id !== prevFocus.id)) {
@@ -2127,18 +2433,6 @@
     showToast('Testing chime, clock & soundscape');
   });
   els.focusTimerStop.addEventListener('click', stopFocusTimer);
-  els.settingsBtn.addEventListener('click', openSettings);
-  els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
-
-  if (els.syncHubBtn) {
-    els.syncHubBtn.addEventListener('click', () => {
-      renderSyncModal();
-      els.syncModal.classList.remove('hidden');
-    });
-  }
-  if (els.closeSyncBtn) {
-    els.closeSyncBtn.addEventListener('click', () => els.syncModal.classList.add('hidden'));
-  }
   if (els.signinGmailBtn) els.signinGmailBtn.addEventListener('click', () => signInPlatform('gmail'));
   if (els.fetchGmailBtn) els.fetchGmailBtn.addEventListener('click', () => fetchPlatformOne('gmail'));
   if (els.signinOutlookBtn) els.signinOutlookBtn.addEventListener('click', () => signInPlatform('outlook'));
@@ -2158,12 +2452,6 @@
     });
   }
 
-  if (els.listsBtn) {
-    els.listsBtn.addEventListener('click', () => {
-      setListTab(activeListTab);
-      els.listsModal.classList.remove('hidden');
-    });
-  }
   els.listTabs.forEach((b) => b.addEventListener('click', () => setListTab(b.dataset.listTab)));
   function submitListItem() {
     const key = activeListKey[activeListTab];
@@ -2189,9 +2477,6 @@
       renderLists();
       showToast('Unticked — ready for next time');
     });
-  }
-  if (els.closeListsBtn) {
-    els.closeListsBtn.addEventListener('click', () => els.listsModal.classList.add('hidden'));
   }
   if (els.groceryAddBtn && els.groceryInput) {
     const addGroc = () => {
@@ -2222,18 +2507,9 @@
     });
   }
 
-  if (els.statsBtn) {
-    els.statsBtn.addEventListener('click', () => {
-      renderStatsModal();
-      els.statsModal.classList.remove('hidden');
-    });
-  }
-  if (els.closeStatsBtn) {
-    els.closeStatsBtn.addEventListener('click', () => els.statsModal.classList.add('hidden'));
-  }
-  document.querySelectorAll('.stats-tab').forEach((tab) => {
+  document.querySelectorAll('.stats-tab[data-period]').forEach((tab) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.stats-tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.stats-tab[data-period]').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       activeStatsPeriod = tab.dataset.period || 'week';
       renderStatsModal();
@@ -2339,7 +2615,7 @@
     localStorage.removeItem(STORAGE_KEY);
     state = loadState();
     render();
-    els.settingsModal.classList.add('hidden');
+    showView('home');
     showToast('Factory reset complete');
   });
 
