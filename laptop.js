@@ -602,8 +602,11 @@
     if (document.visibilityState === 'visible') pullFromCloud(false);
   });
 
-  // Initial render + cloud connect + 5s auto-sync
+  // Initial render + cloud connect + auto-sync every 10 min while the tab is visible.
+  // Each pull is an uncached Blob read, and the free plan allows 10,000 per 30 days.
   render();
   pullFromCloud(true);
-  setInterval(() => pullFromCloud(false), 5000);
+  setInterval(() => {
+    if (document.visibilityState === 'visible') pullFromCloud(false);
+  }, 10 * 60 * 1000);
 })();
