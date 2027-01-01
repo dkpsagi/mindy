@@ -2636,7 +2636,10 @@
   }
   mountMotionWhenReady();
 
-  // Tick every 5 seconds, run smooth RAF marquee, sync with laptop dashboard & calendars
+  // Tick every 5 seconds and run the smooth RAF marquee. Check the laptop dashboard for changes
+  // every 60 seconds while the screen is visible (each check is one Blob read on the free plan);
+  // changes made here are pushed straight away, and returning to the app checks at once.
+  const CLOUD_PULL_MS = 60 * 1000;
   render();
   pullCloudState(true);
   syncCalendars(false);
@@ -2645,7 +2648,9 @@
     const now = new Date();
     render();
     checkAlerts(now);
-    pullCloudState(false);
   }, 5000);
+  setInterval(() => {
+    if (document.visibilityState === 'visible') pullCloudState(false);
+  }, CLOUD_PULL_MS);
   setInterval(() => syncCalendars(false), 10 * 60 * 1000);
 })();

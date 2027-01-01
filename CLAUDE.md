@@ -1,6 +1,6 @@
 # Mindy — ADHD Always-On Home Display & Laptop Dashboard
 
-Mindy (`v40`) is a zero-build static web app + Vercel serverless backend designed for an always-on iPhone 15 Plus desk display, paired with a dedicated Laptop Dashboard synced via a private Vercel Blob store (`mindy-sync`, region `bom1` / Mumbai).
+Mindy (`v41`) is a zero-build static web app + Vercel serverless backend designed for an always-on iPhone 15 Plus desk display, paired with a dedicated Laptop Dashboard synced via a private Vercel Blob store (`mindy-sync`, region `bom1` / Mumbai).
 
 - **Live iPhone Display**: `https://mindy-ten.vercel.app`
 - **Live Laptop Dashboard**: `https://mindy-ten.vercel.app/laptop`
@@ -13,6 +13,7 @@ Mindy (`v40`) is a zero-build static web app + Vercel serverless backend designe
 - `motion.js`, `vendor/three.module.min.js` — Offline Three.js r170 3D scene reels for tasks and the completion celebration finale. Studio reflections (PMREM), soft contact shadows, gradient backdrops, drifting dust, a damped camera (scenes steer `rig`, the real camera follows) and crossfades between scenes.
 - `soundscape.js` — Web Audio 30-second task-related soundscapes built from small synthesized instruments (water, sizzle, birds, plucks, marimba, bells) on a look-ahead scheduler with a shared reverb, `playUiSound(kind)` for done/celebrate/alert/home/skip/tap, and a reverberant 15-min tick-tock-and-bell clock reminder. Sets `navigator.audioSession.type = 'playback'`, plays a synchronous gesture unlock buffer, uses a `DynamicsCompressorNode` bus, and handles iOS resume.
 - `laptop.html`, `laptop.css`, `laptop.js` — Dedicated desktop dashboard to add/edit/rename/reschedule/snooze/delete tasks, scan pasted invites, and manage groceries synced live with the iPhone.
+- Sync timing: the iPhone checks `/api/sync-state` every 60 s while visible (`CLOUD_PULL_MS`), the laptop every 10 min while visible, both check on return to the app and push right after a change. Each check is one Blob read, so keep these slow on the Hobby plan.
 - `api/sync-state.js` — `GET`/`POST` private Vercel Blob sync endpoint (`@vercel/blob` v3, `access: 'private'`, `useCache: false`) using SHA-256 hashed room paths and conflict-safe merge with deletion/unmark tombstones.
 - `api/agent.js` — Conversational Mindy voice AI endpoint (Gemini via `process.env.GEMINI_API_KEY`).
 - `api/parse-email.js` — Extracts meetings/interviews/groceries from pasted invite/email text.
@@ -59,4 +60,4 @@ vercel dev                   # local full-stack preview
 vercel --yes --prod          # production deploy
 ```
 
-When modifying `index.html`, `styles.css`, `app.js`, `motion.js`, `soundscape.js`, or `laptop.*`, bump the `?v=40` query strings in the HTML files and `CACHE_NAME = 'mindy-v40'` in `sw.js` (and list any new static file in its `ASSETS`).
+When modifying `index.html`, `styles.css`, `app.js`, `motion.js`, `soundscape.js`, or `laptop.*`, bump the `?v=41` query strings in the HTML files and `CACHE_NAME = 'mindy-v41'` in `sw.js` (and list any new static file in its `ASSETS`).
