@@ -16,6 +16,26 @@ function toTs(v) {
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
+const TASK_TYPES = new Set(['oneoff', 'daily', 'weekly', 'monthly', 'quarterly', 'yearly']);
+const LIST_KEYS = new Set([
+  'carry_office', 'carry_hike', 'carry_travel',
+  'room_bedroom', 'room_living', 'room_bag',
+  'imp_products', 'imp_devices', 'imp_notes', 'imp_people', 'imp_places', 'imp_locations'
+]);
+const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+function mergeTombstones(a, b) {
+  const out = {};
+  for (const src of [a, b]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const [id, ts] of Object.entries(src)) {
+      const t = toTs(ts);
+      if (t > (out[id] || 0)) out[id] = t;
+    }
+  }
+  return out;
+}
+
 function mergeRooms(remote, local) {
   const r = remote && typeof remote === 'object' ? remote : {};
   const l = local && typeof local === 'object' ? local : {};
@@ -42,8 +62,9 @@ function mergeRooms(remote, local) {
         id,
         name: String(raw.name).slice(0, 80),
         emoji: String(raw.emoji || '📌').slice(0, 8),
-        type: raw.type === 'daily' ? 'daily' : 'oneoff',
+        type: TASK_TYPES.has(raw.type) ? raw.type : 'oneoff',
         onlyDate: raw.onlyDate ? String(raw.onlyDate).slice(0, 10) : undefined,
+        startDate: isDay(raw.startDate) ? String(raw.startDate) : undefined,
         time: /^\d{2}:\d{2}$/.test(String(raw.time || '')) ? String(raw.time) : '09:00',
         hasTimer: Boolean(raw.hasTimer),
         updatedAt: toTs(raw.updatedAt)
@@ -165,8 +186,48 @@ function mergeRooms(remote, local) {
     groceries.push(g);
   }
 
+  // Merge skips ({ id: { day, ts } }): newest wins, dropped when reopened afterwards
+  const skips = {};
+  for (const src of [r.skips, l.skips]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const [id, v] of Object.entries(src)) {
+      if (!v || !isDay(v.day)) continue;
+      const ts = toTs(v.ts);
+      if ((unmarkedAt[id] || 0) > ts) continue;
+      if (!skips[id] || ts >= skips[id].ts) skips[id] = { day: String(v.day), ts };
+    }
+  }
+
+  // Merge lists (carry / kept-at / important): union by item id, newest wins, respect tombstones
+  const deletedListItemIds = mergeTombstones(r.deletedListItemIds, l.deletedListItemIds);
+  const lists = {};
+  for (const key of LIST_KEYS) {
+    const map = new Map();
+    for (const src of [r.lists, l.lists]) {
+      const arr = src && typeof src === 'object' ? src[key] : null;
+      if (!Array.isArray(arr)) continue;
+      for (const it of arr) {
+        if (!it || !it.id || !it.name) continue;
+        const item = {
+          id: String(it.id).slice(0, 64),
+          name: String(it.name).slice(0, 80),
+          note: String(it.note || '').slice(0, 160),
+          done: Boolean(it.done),
+          updatedAt: toTs(it.updatedAt)
+        };
+        const prev = map.get(item.id);
+        if (!prev || item.updatedAt >= prev.updatedAt) map.set(item.id, item);
+      }
+    }
+    const items = [...map.values()].filter((it) => !(deletedListItemIds[it.id] && deletedListItemIds[it.id] >= it.updatedAt));
+    if (items.length) lists[key] = items.slice(0, 300);
+  }
+
   return {
     tasks,
+    skips,
+    lists,
+    deletedListItemIds,
     completions,
     lastDoneTs,
     unmarkedAt,

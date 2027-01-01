@@ -26,6 +26,9 @@
     nudgedForCycle: {},  // { [taskId]: "YYYY-MM-DD" }
     brainDump: [],       // [{ text: string, ts: number }]
     groceries: [],       // [{ id: string, name: string, done: boolean }]
+    skips: {},           // { [taskId]: { day: "YYYY-MM-DD", ts } } — skipped for this time round
+    lists: {},           // { [listKey]: [{ id, name, note, done, updatedAt }] } — carry / kept-at / important lists
+    deletedListItemIds: {}, // { [itemId]: timestamp_ms }
     calendarUrls: [],    // ["https://.../basic.ics"]
     connections: {
       gmailIcs: '',
@@ -123,6 +126,19 @@
     nowSubtitle: document.getElementById('now-subtitle'),
     nowDoneBtn: document.getElementById('now-done-btn'),
     nowSnoozeBtn: document.getElementById('now-snooze-btn'),
+    nowSkipBtn: document.getElementById('now-skip-btn'),
+    newTaskRepeat: document.getElementById('new-task-repeat'),
+    listTabs: document.querySelectorAll('[data-list-tab]'),
+    listPaneGrocery: document.getElementById('list-pane-grocery'),
+    listPaneOther: document.getElementById('list-pane-other'),
+    listSubtabs: document.getElementById('list-subtabs'),
+    listHint: document.getElementById('list-hint'),
+    listNameInput: document.getElementById('list-name-input'),
+    listNoteInput: document.getElementById('list-note-input'),
+    listAddBtn: document.getElementById('list-add-btn'),
+    listSuggest: document.getElementById('list-suggest'),
+    listItemsEl: document.getElementById('list-items'),
+    listResetBtn: document.getElementById('list-reset-btn'),
     nowTimerBtn: document.getElementById('now-timer-btn'),
     focusTimerBar: document.getElementById('focus-timer-bar'),
     focusTimerDisplay: document.getElementById('focus-timer-display'),
@@ -186,6 +202,9 @@
         historyLog: Array.isArray(parsed.historyLog) ? parsed.historyLog : [],
         brainDump: Array.isArray(parsed.brainDump) ? parsed.brainDump : [],
         groceries: Array.isArray(parsed.groceries) ? parsed.groceries : [],
+        skips: parsed.skips && typeof parsed.skips === 'object' ? parsed.skips : {},
+        lists: parsed.lists && typeof parsed.lists === 'object' ? parsed.lists : {},
+        deletedListItemIds: parsed.deletedListItemIds && typeof parsed.deletedListItemIds === 'object' ? parsed.deletedListItemIds : {},
         calendarUrls: Array.isArray(parsed.calendarUrls) ? parsed.calendarUrls : [],
         connections: { ...DEFAULT_STATE.connections, ...(parsed.connections || {}) },
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
@@ -252,7 +271,10 @@
       historyLog: state.historyLog,
       groceries: state.groceries,
       deletedTaskIds: state.deletedTaskIds || {},
-      deletedGroceryIds: state.deletedGroceryIds || {}
+      deletedGroceryIds: state.deletedGroceryIds || {},
+      skips: state.skips || {},
+      lists: state.lists || {},
+      deletedListItemIds: state.deletedListItemIds || {}
     };
   }
 
@@ -264,7 +286,7 @@
     if (!remote || typeof remote !== 'object') return false;
     const prevTasksSig = (state.tasks || []).map((t) => `${t.id}:${t.name}:${t.time}:${t.updatedAt || 0}`).join('|');
     const prevCompSig = JSON.stringify(state.completions || {});
-    const prevGrocSig = JSON.stringify(state.groceries || {});
+    const prevGrocSig = JSON.stringify(state.groceries || {}) + JSON.stringify(state.lists || {}) + JSON.stringify(state.skips || {});
 
     if (Array.isArray(remote.tasks)) state.tasks = remote.tasks;
     if (remote.completions && typeof remote.completions === 'object') state.completions = remote.completions;
@@ -275,12 +297,15 @@
     if (Array.isArray(remote.groceries)) state.groceries = remote.groceries;
     if (remote.deletedTaskIds && typeof remote.deletedTaskIds === 'object') state.deletedTaskIds = remote.deletedTaskIds;
     if (remote.deletedGroceryIds && typeof remote.deletedGroceryIds === 'object') state.deletedGroceryIds = remote.deletedGroceryIds;
+    if (remote.skips && typeof remote.skips === 'object') state.skips = remote.skips;
+    if (remote.lists && typeof remote.lists === 'object') state.lists = remote.lists;
+    if (remote.deletedListItemIds && typeof remote.deletedListItemIds === 'object') state.deletedListItemIds = remote.deletedListItemIds;
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
     const nextTasksSig = (state.tasks || []).map((t) => `${t.id}:${t.name}:${t.time}:${t.updatedAt || 0}`).join('|');
     const nextCompSig = JSON.stringify(state.completions || {});
-    const nextGrocSig = JSON.stringify(state.groceries || {});
+    const nextGrocSig = JSON.stringify(state.groceries || {}) + JSON.stringify(state.lists || {}) + JSON.stringify(state.skips || {});
     return prevTasksSig !== nextTasksSig || prevCompSig !== nextCompSig || prevGrocSig !== nextGrocSig;
   }
 
@@ -301,6 +326,7 @@
         if (changed) {
           render();
           renderGroceries();
+          renderLists();
         }
       }
       setCloudStatus(`Synced · Live (${cloudSyncCode})`);
@@ -323,6 +349,7 @@
         if (changed) {
           render();
           renderGroceries();
+          renderLists();
           if (state.tasks.length > prevCount) {
             showToast('Synced new task from laptop');
           }
@@ -397,17 +424,19 @@
     return state.lowEnergyDay === getAnchorDay();
   }
 
+  // Repeats (daily, weekly, monthly, every 3 months, yearly, just once) live in schedule.js.
+  // A task shows on Today when its time has come and stays until it is done or skipped.
   function isTaskDueToday(task) {
-    const today = getAnchorDay();
-    if (task.type === 'oneoff') {
-      // Unfinished added tasks carry over until completed; completed ones stay visible for today only
-      return !state.completions[task.id] || state.completions[task.id] === today;
-    }
-    return true;
+    return window.MindySchedule.isVisible(task, state, getAnchorDay());
   }
 
+  function isTaskSkippedToday(task) {
+    return window.MindySchedule.isSkippedToday(task, state, getAnchorDay());
+  }
+
+  // Handled today: done or skipped
   function isTaskDoneForCycle(task) {
-    return state.completions[task.id] === getAnchorDay();
+    return state.completions[task.id] === getAnchorDay() || isTaskSkippedToday(task);
   }
 
   function getTaskStatus(task, now = new Date()) {
@@ -591,6 +620,8 @@
         unmarkTaskDone(act.taskId);
       } else if (act.type === 'snooze' && act.taskId) {
         snoozeTask(act.taskId, Number(act.minutes) || 15);
+      } else if (act.type === 'skip' && act.taskId) {
+        skipTask(act.taskId);
       } else if (act.type === 'add_task' && act.name) {
         const now = new Date();
         const fallbackTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -598,10 +629,12 @@
           id: 'custom_' + Date.now(),
           name: act.name,
           emoji: '📌',
-          type: 'oneoff',
+          type: window.MindySchedule.REPEATS.some((r) => r.id === act.repeat) ? act.repeat : 'oneoff',
           onlyDate: getAnchorDay(now),
+          startDate: getAnchorDay(now),
           time: act.time || fallbackTime,
-          hasTimer: false
+          hasTimer: false,
+          updatedAt: Date.now()
         });
         saveState();
         render();
@@ -657,7 +690,7 @@
         'Never shame or highlight missed tasks. Celebrate wins and suggest tiny 3-minute starter steps when the user feels stuck or overwhelmed.',
         'Your reply will be spoken aloud by a warm female voice, so keep "reply" to 1-2 short natural sentences with no markdown or emojis.',
         'Return valid JSON with exact shape: {"reply": string, "actions": Array}.',
-        'Allowed actions: {"type":"mark_done","taskId":"..."}, {"type":"uncheck","taskId":"..."}, {"type":"snooze","taskId":"...","minutes":15}, {"type":"add_task","name":"...","time":"HH:MM","type":"oneoff"}, {"type":"reschedule","taskId":"...","time":"HH:MM"}, {"type":"start_timer","minutes":3}, {"type":"stop_timer"}, {"type":"set_low_energy","enabled":true}, {"type":"save_note","text":"..."}, {"type":"clear_notes"}.',
+        'Allowed actions: {"type":"mark_done","taskId":"..."}, {"type":"uncheck","taskId":"..."}, {"type":"snooze","taskId":"...","minutes":15}, {"type":"skip","taskId":"..."}, {"type":"add_task","name":"...","time":"HH:MM","repeat":"oneoff|daily|weekly|monthly|quarterly|yearly"}, {"type":"reschedule","taskId":"...","time":"HH:MM"}, {"type":"start_timer","minutes":3}, {"type":"stop_timer"}, {"type":"set_low_energy","enabled":true}, {"type":"save_note","text":"..."}, {"type":"clear_notes"}.',
         `Current time: ${payload.nowIso}`,
         `Low-energy minimum day mode: ${Boolean(payload.lowEnergy)}`,
         `Parked brain-dump notes: ${JSON.stringify(payload.notes)}`,
@@ -852,6 +885,31 @@
       } else {
         voiceRespond('Nothing to undo right now.');
       }
+      return;
+    }
+
+    // 2b. Skip this time: "skip", "skip laundry", "not today"
+    if (cmd.includes('skip') || cmd.includes('not today')) {
+      const target = matchedTask || pickFocusTask();
+      if (target && !isTaskDoneForCycle(target)) {
+        skipTask(target.id);
+        voiceRespond(`Okay, skipping ${target.name} this time.`);
+      } else {
+        voiceRespond('Nothing to skip right now.');
+      }
+      return;
+    }
+
+    // 2c. What to carry: "what do I need for the office / hike / trip"
+    const carryKey = cmd.includes('office') || cmd.includes('work') ? 'carry_office'
+      : cmd.includes('hike') || cmd.includes('trek') ? 'carry_hike'
+      : cmd.includes('trip') || cmd.includes('travel') ? 'carry_travel' : null;
+    if (carryKey && ['carry', 'take', 'pack', 'need', 'bring'].some((w) => cmd.includes(w))) {
+      const info = findListInfo(carryKey);
+      const items = listItems(carryKey).filter((i) => !i.done).map((i) => i.name);
+      voiceRespond(items.length
+        ? `For ${info.label.toLowerCase()}: ${items.slice(0, 8).join(', ')}.`
+        : `Your ${info.label.toLowerCase()} list is all ticked.`);
       return;
     }
 
@@ -1091,6 +1149,7 @@
     const prevFocus = pickFocusTask(new Date());
     const today = getAnchorDay();
     delete state.completions[taskId];
+    if (state.skips) delete state.skips[taskId];
     if (!state.unmarkedAt) state.unmarkedAt = {};
     state.unmarkedAt[taskId] = Date.now();
     if (Array.isArray(state.historyLog)) {
@@ -1120,6 +1179,22 @@
     if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     showToast(`Snoozed ${minutes}m`);
+    render();
+    scheduleNextTaskSound(250);
+  }
+
+  // Skip: let this time round go without doing it. Not logged as done, no guilt.
+  function skipTask(taskId) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (!state.skips) state.skips = {};
+    state.skips[taskId] = { day: getAnchorDay(), ts: Date.now() };
+    delete state.snoozedUntil[taskId];
+    clearTimeout(nextTaskSoundTimer);
+    if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
+    saveState();
+    const repeat = window.MindySchedule.repeatOf(task);
+    showToast(repeat === 'oneoff' ? `Skipped ${task.name}` : `Skipped ${task.name} this time`);
     render();
     scheduleNextTaskSound(250);
   }
@@ -1305,6 +1380,7 @@
       els.nowSubtitle.textContent = 'Every task is complete — enjoy your moment.';
       els.nowDoneBtn.classList.add('hidden');
       els.nowSnoozeBtn.classList.add('hidden');
+      if (els.nowSkipBtn) els.nowSkipBtn.classList.add('hidden');
       els.nowTimerBtn.classList.add('hidden');
     } else {
       const status = getTaskStatus(focus, now);
@@ -1337,6 +1413,10 @@
 
       els.nowDoneBtn.classList.remove('hidden');
       els.nowSnoozeBtn.classList.remove('hidden');
+      if (els.nowSkipBtn) {
+        els.nowSkipBtn.classList.remove('hidden');
+        els.nowSkipBtn.onclick = () => skipTask(focus.id);
+      }
       els.nowTimerBtn.classList.toggle('hidden', !focus.hasTimer);
 
       els.nowDoneBtn.onclick = () => markTaskDone(focus.id);
@@ -1345,7 +1425,7 @@
     }
 
     // Today's Progress Ring (all tasks due today share equal weight)
-    const dueToday = state.tasks.filter((t) => isTaskDueToday(t));
+    const dueToday = state.tasks.filter((t) => isTaskDueToday(t) && !isTaskSkippedToday(t));
     const doneToday = dueToday.filter((t) => isTaskDoneForCycle(t)).length;
     const pct = dueToday.length ? Math.round((doneToday / dueToday.length) * 100) : 0;
     els.progressCount.textContent = `${doneToday}/${dueToday.length}`;
@@ -1360,7 +1440,7 @@
       .filter((t) => !isTaskDoneForCycle(t) && isTaskDueToday(t) && t.id !== focusId)
       .sort((a, b) => a.time.localeCompare(b.time));
     const doneTasks = state.tasks
-      .filter((t) => isTaskDoneForCycle(t))
+      .filter((t) => isTaskDoneForCycle(t) && isTaskDueToday(t))
       .sort((a, b) => a.time.localeCompare(b.time));
 
     const pillParts = [];
@@ -1375,7 +1455,7 @@
 
   function renderHorizontalBar(container, tasks) {
     const signature = tasks
-      .map((t) => `${t.id}|${t.name}|${t.emoji}|${t.time}|${isTaskDoneForCycle(t) ? 1 : 0}`)
+      .map((t) => `${t.id}|${t.name}|${t.emoji}|${t.time}|${isTaskDoneForCycle(t) ? 1 : 0}|${isTaskSkippedToday(t) ? 1 : 0}`)
       .join(';;');
     if (signature === lastBarSignature) return;
     lastBarSignature = signature;
@@ -1389,8 +1469,9 @@
       const done = isTaskDoneForCycle(task);
       const chip = document.createElement('div');
       chip.className = 'task-chip' + (done ? ' is-done' : '');
-      const iconText = done ? '✓' : escapeHtml(task.emoji);
-      const subText = done ? 'Done' : escapeHtml(task.time);
+      const skipped = isTaskSkippedToday(task);
+      const iconText = skipped ? '↷' : done ? '✓' : escapeHtml(task.emoji);
+      const subText = skipped ? 'Skipped' : done ? 'Done' : escapeHtml(task.time);
       chip.innerHTML = `
         <span class="task-chip-emoji">${iconText}</span>
         <div class="task-chip-info">
@@ -1526,6 +1607,173 @@
       });
       els.groceryList.appendChild(row);
     }
+  }
+
+  // ── Lists: what to carry, where things are kept, important stuff ──
+  const LIST_GROUPS = {
+    carry: {
+      hint: 'Tick each thing as it goes in your bag. Untick all when you are back.',
+      lists: [
+        { key: 'carry_office', label: 'Office', emoji: '💼', notePh: 'Note (optional)',
+          suggest: ['Phone', 'Keys', 'Wallet', 'Laptop', 'Laptop charger', 'ID badge', 'Earphones', 'Water bottle', 'Lunch', 'Medication'] },
+        { key: 'carry_hike', label: 'Hike', emoji: '🥾', notePh: 'Note (optional)',
+          suggest: ['Water', 'Snacks', 'Sunscreen', 'Hat', 'Rain jacket', 'First-aid kit', 'Power bank', 'Offline map', 'Torch', 'Medication'] },
+        { key: 'carry_travel', label: 'Multi-day trip', emoji: '🧳', notePh: 'How many, or a note',
+          suggest: ['ID or passport', 'Tickets and bookings', 'Phone charger', 'Medication', 'Toothbrush and paste', 'Clothes for each day', 'Sleepwear', 'Travel adapter', 'Glasses or contacts', 'Cash and cards'] }
+      ]
+    },
+    kept: {
+      hint: 'What lives here and exactly where, so you do not have to hunt. Tick when you have checked it is there.',
+      lists: [
+        { key: 'room_bedroom', label: 'Bedroom', emoji: '🛏️', notePh: 'Where exactly? e.g. top drawer',
+          suggest: ['Spare keys', 'Chargers', 'Glasses', 'Medication', 'Documents folder', 'Torch'] },
+        { key: 'room_living', label: 'Living room', emoji: '🛋️', notePh: 'Where exactly? e.g. shelf by the TV',
+          suggest: ['TV remote', 'Spare batteries', 'Scissors', 'Tape', 'First-aid kit', 'Umbrella'] },
+        { key: 'room_bag', label: 'Bag', emoji: '🎒', notePh: 'Which pocket?',
+          suggest: ['Wallet', 'Keys', 'Earphones', 'Pen', 'Tissues', 'Hand sanitiser', 'Power bank', 'Lip balm'] }
+      ]
+    },
+    important: {
+      hint: 'Things you should never lose track of. Add the detail you would need in a hurry.',
+      lists: [
+        { key: 'imp_products', label: 'Products', emoji: '📦', notePh: 'Model, warranty, where you bought it', suggest: [] },
+        { key: 'imp_devices', label: 'Devices', emoji: '💻', notePh: 'Serial number, where it is kept', suggest: [] },
+        { key: 'imp_notes', label: 'Notes', emoji: '📝', notePh: 'The detail to remember', suggest: [] },
+        { key: 'imp_people', label: 'People', emoji: '👤', notePh: 'Phone, or how you know them', suggest: [] },
+        { key: 'imp_places', label: 'Places', emoji: '🏠', notePh: 'Address or opening hours', suggest: [] },
+        { key: 'imp_locations', label: 'Locations', emoji: '📍', notePh: 'Address or map link', suggest: [] }
+      ]
+    }
+  };
+  let activeListTab = 'grocery';
+  const activeListKey = { carry: 'carry_office', kept: 'room_bedroom', important: 'imp_products' };
+
+  function findListInfo(key) {
+    for (const g of Object.values(LIST_GROUPS)) {
+      const found = g.lists.find((l) => l.key === key);
+      if (found) return found;
+    }
+    return { key, label: 'List', emoji: '•', notePh: 'Note', suggest: [] };
+  }
+
+  function listItems(key) {
+    if (!state.lists || typeof state.lists !== 'object') state.lists = {};
+    if (!Array.isArray(state.lists[key])) state.lists[key] = [];
+    return state.lists[key];
+  }
+
+  function addListItem(key, name, note = '') {
+    const clean = String(name || '').trim().slice(0, 80);
+    if (!clean) return false;
+    const items = listItems(key);
+    if (items.some((i) => i.name.toLowerCase() === clean.toLowerCase())) {
+      showToast(`${clean} is already on this list`);
+      return false;
+    }
+    items.push({
+      id: 'li_' + Date.now() + Math.random().toString(36).slice(2, 6),
+      name: clean,
+      note: String(note || '').trim().slice(0, 160),
+      done: false,
+      updatedAt: Date.now()
+    });
+    saveState();
+    return true;
+  }
+
+  function setListTab(tab) {
+    activeListTab = tab;
+    els.listTabs.forEach((b) => b.classList.toggle('active', b.dataset.listTab === tab));
+    if (els.listPaneGrocery) els.listPaneGrocery.classList.toggle('hidden', tab !== 'grocery');
+    if (els.listPaneOther) els.listPaneOther.classList.toggle('hidden', tab === 'grocery');
+    if (tab === 'grocery') renderGroceries(); else renderLists();
+  }
+
+  function renderLists() {
+    if (!els.listItemsEl || activeListTab === 'grocery') return;
+    const group = LIST_GROUPS[activeListTab];
+    const key = activeListKey[activeListTab];
+    const info = findListInfo(key);
+    const items = listItems(key);
+
+    els.listSubtabs.innerHTML = '';
+    for (const l of group.lists) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'list-chip' + (l.key === key ? ' active' : '');
+      const count = listItems(l.key).length;
+      btn.innerHTML = `<span aria-hidden="true">${l.emoji}</span> ${escapeHtml(l.label)}${count ? ` <span class="list-chip-count">${count}</span>` : ''}`;
+      btn.addEventListener('click', () => {
+        activeListKey[activeListTab] = l.key;
+        renderLists();
+      });
+      els.listSubtabs.appendChild(btn);
+    }
+    els.listHint.textContent = group.hint;
+    els.listNameInput.placeholder = `Add to ${info.label.toLowerCase()}…`;
+    els.listNoteInput.placeholder = info.notePh;
+
+    const have = new Set(items.map((i) => i.name.toLowerCase()));
+    const suggestions = info.suggest.filter((s) => !have.has(s.toLowerCase()));
+    els.listSuggest.innerHTML = '';
+    els.listSuggest.classList.toggle('hidden', suggestions.length === 0);
+    for (const sug of suggestions) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'suggest-chip';
+      chip.textContent = `+ ${sug}`;
+      chip.addEventListener('click', () => {
+        if (addListItem(key, sug)) renderLists();
+      });
+      els.listSuggest.appendChild(chip);
+    }
+
+    els.listItemsEl.innerHTML = '';
+    if (items.length === 0) {
+      els.listItemsEl.innerHTML = `<div class="empty-state">Nothing here yet. Add your own${suggestions.length ? ' or tap a suggestion' : ''}.</div>`;
+    }
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'task-item list-row' + (item.done ? ' is-done' : '');
+      row.innerHTML = `
+        <div class="task-check">${item.done ? '✓' : ''}</div>
+        <div class="task-info">
+          <div class="task-name">${escapeHtml(item.name)}</div>
+          ${item.note ? `<div class="list-note">${escapeHtml(item.note)}</div>` : ''}
+        </div>
+        <button class="row-btn" type="button" data-act="edit" aria-label="Edit ${escapeHtml(item.name)}">✎</button>
+        <button class="row-btn" type="button" data-act="del" aria-label="Remove ${escapeHtml(item.name)}">✕</button>
+      `;
+      row.addEventListener('click', (e) => {
+        const act = e.target.closest('[data-act]');
+        if (act && act.dataset.act === 'del') {
+          state.lists[key] = items.filter((i) => i.id !== item.id);
+          state.deletedListItemIds[item.id] = Date.now();
+          saveState();
+          renderLists();
+          showToast(`Removed ${item.name}`);
+          return;
+        }
+        if (act && act.dataset.act === 'edit') {
+          const nextName = window.prompt('Name', item.name);
+          if (nextName === null) return;
+          const nextNote = window.prompt(info.notePh, item.note || '');
+          item.name = nextName.trim().slice(0, 80) || item.name;
+          if (nextNote !== null) item.note = nextNote.trim().slice(0, 160);
+          item.updatedAt = Date.now();
+          saveState();
+          renderLists();
+          return;
+        }
+        item.done = !item.done;
+        item.updatedAt = Date.now();
+        saveState();
+        renderLists();
+      });
+      els.listItemsEl.appendChild(row);
+    }
+    const anyDone = items.some((i) => i.done);
+    els.listResetBtn.classList.toggle('hidden', !anyDone);
   }
 
   function getAllCalendarUrls() {
@@ -1718,6 +1966,12 @@
     }
   }
 
+  function repeatOptions(selected) {
+    return window.MindySchedule.REPEATS
+      .map((r) => `<option value="${r.id}"${r.id === selected ? ' selected' : ''}>${escapeHtml(r.label)}</option>`)
+      .join('');
+  }
+
   function openSettings() {
     els.optVoice.checked = state.settings.voiceEnabled;
     els.optNudge.checked = state.settings.nudgeEnabled;
@@ -1732,8 +1986,20 @@
       row.className = 'sched-row';
       row.innerHTML = `
         <label>${escapeHtml(task.emoji)} ${escapeHtml(task.name)}</label>
-        <input type="time" value="${escapeHtml(task.time)}" data-id="${escapeHtml(task.id)}" />
+        <div class="sched-controls">
+          <select class="sched-repeat" aria-label="How often">${repeatOptions(window.MindySchedule.repeatOf(task))}</select>
+          <input type="time" value="${escapeHtml(task.time)}" data-id="${escapeHtml(task.id)}" />
+        </div>
       `;
+      row.querySelector('select').addEventListener('change', (e) => {
+        task.type = e.target.value;
+        if (!task.startDate) task.startDate = getAnchorDay();
+        task.onlyDate = task.onlyDate || getAnchorDay();
+        task.updatedAt = Date.now();
+        saveState();
+        render();
+        showToast(`${task.name}: ${window.MindySchedule.label(task.type).toLowerCase()}`);
+      });
       row.querySelector('input').addEventListener('change', (e) => {
         task.time = e.target.value;
         task.updatedAt = Date.now();
@@ -1784,6 +2050,7 @@
     const mm = String(rounded.getMinutes()).padStart(2, '0');
     if (els.newTaskName) els.newTaskName.value = '';
     if (els.newTaskTime) els.newTaskTime.value = `${hh}:${mm}`;
+    if (els.newTaskRepeat) els.newTaskRepeat.value = 'oneoff';
     els.addTaskModal.classList.remove('hidden');
     if (els.newTaskName) setTimeout(() => els.newTaskName.focus(), 60);
   }
@@ -1800,13 +2067,15 @@
       const name = (els.newTaskName ? els.newTaskName.value : '').trim();
       const time = (els.newTaskTime ? els.newTaskTime.value : '').trim();
       if (!name || !time) return;
+      const repeat = els.newTaskRepeat ? els.newTaskRepeat.value : 'oneoff';
       const prevFocus = pickFocusTask(new Date());
       state.tasks.push({
         id: 'task_' + Date.now() + Math.random().toString(36).slice(2, 5),
         name,
         emoji: '📌',
-        type: 'oneoff',
+        type: repeat,
         onlyDate: getAnchorDay(),
+        startDate: getAnchorDay(),
         time,
         hasTimer: false,
         updatedAt: Date.now()
@@ -1814,7 +2083,7 @@
       saveState();
       els.addTaskModal.classList.add('hidden');
       render();
-      showToast(`Added ${name} • ${time}`);
+      showToast(repeat === 'oneoff' ? `Added ${name} • ${time}` : `Added ${name} • ${window.MindySchedule.label(repeat).toLowerCase()} at ${time}`);
       const nextFocus = pickFocusTask(new Date());
       if (nextFocus && (!prevFocus || nextFocus.id !== prevFocus.id)) {
         scheduleNextTaskSound(250);
@@ -1891,8 +2160,34 @@
 
   if (els.listsBtn) {
     els.listsBtn.addEventListener('click', () => {
-      renderGroceries();
+      setListTab(activeListTab);
       els.listsModal.classList.remove('hidden');
+    });
+  }
+  els.listTabs.forEach((b) => b.addEventListener('click', () => setListTab(b.dataset.listTab)));
+  function submitListItem() {
+    const key = activeListKey[activeListTab];
+    if (!key) return;
+    if (addListItem(key, els.listNameInput.value, els.listNoteInput.value)) {
+      els.listNameInput.value = '';
+      els.listNoteInput.value = '';
+      renderLists();
+      els.listNameInput.focus();
+    }
+  }
+  if (els.listAddBtn) {
+    els.listAddBtn.addEventListener('click', submitListItem);
+    [els.listNameInput, els.listNoteInput].forEach((inp) => inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submitListItem(); }
+    }));
+  }
+  if (els.listResetBtn) {
+    els.listResetBtn.addEventListener('click', () => {
+      const key = activeListKey[activeListTab];
+      listItems(key).forEach((i) => { if (i.done) { i.done = false; i.updatedAt = Date.now(); } });
+      saveState();
+      renderLists();
+      showToast('Unticked — ready for next time');
     });
   }
   if (els.closeListsBtn) {
@@ -2019,7 +2314,11 @@
     for (const id of Object.keys(state.completions || {})) {
       state.unmarkedAt[id] = now;
     }
+    for (const id of Object.keys(state.skips || {})) {
+      state.unmarkedAt[id] = now;
+    }
     state.completions = {};
+    state.skips = {};
     state.snoozedUntil = {};
     state.alertedForCycle = {};
     state.nudgedForCycle = {};

@@ -10,7 +10,7 @@
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=38" />
+  <link rel="stylesheet" href="./styles.css?v=39" />
 </head>
 <body data-state="calm">
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
@@ -96,6 +96,7 @@
           <div class="now-actions">
             <button id="now-done-btn" class="btn-done">✓ Done</button>
             <button id="now-snooze-btn" class="btn-snooze">+15m</button>
+            <button id="now-skip-btn" class="btn-snooze btn-skip" type="button" title="Skip this time">Skip</button>
             <button id="now-timer-btn" class="btn-timer hidden">▶ 25m</button>
           </div>
 
@@ -284,20 +285,44 @@
             </svg>
           </span>
           <div>
-            <h2 id="lists-modal-title">Grocery &amp; Checklist</h2>
-            <p class="modal-subtitle">Say "add milk to grocery list" anytime</p>
+            <h2 id="lists-modal-title">Lists</h2>
+            <p class="modal-subtitle">Grocery, what to carry, where things live, important stuff</p>
           </div>
         </div>
         <button id="close-lists-btn" class="icon-btn icon-btn-sm" aria-label="Close" type="button">✕</button>
       </div>
       <div class="modal-body">
-        <div class="grocery-add-row">
-          <input type="text" id="grocery-input" class="text-input" placeholder="Add milk, eggs, or checklist item..." />
-          <button id="grocery-add-btn" class="btn-done btn-sm" type="button">Add</button>
+        <div class="stats-tabs" role="tablist" aria-label="Lists">
+          <button class="stats-tab active" data-list-tab="grocery" type="button">Grocery</button>
+          <button class="stats-tab" data-list-tab="carry" type="button">Going out</button>
+          <button class="stats-tab" data-list-tab="kept" type="button">Kept at</button>
+          <button class="stats-tab" data-list-tab="important" type="button">Important</button>
         </div>
-        <div id="grocery-list" class="task-list"></div>
-        <div class="modal-footer-actions">
-          <button id="grocery-clear-btn" class="btn-ghost" type="button">Clear Checked</button>
+
+        <div id="list-pane-grocery" class="list-pane">
+          <div class="grocery-add-row">
+            <input type="text" id="grocery-input" class="text-input" placeholder="Add milk, eggs, or checklist item..." />
+            <button id="grocery-add-btn" class="btn-done btn-sm" type="button">Add</button>
+          </div>
+          <div id="grocery-list" class="task-list"></div>
+          <div class="modal-footer-actions">
+            <button id="grocery-clear-btn" class="btn-ghost" type="button">Clear Checked</button>
+          </div>
+        </div>
+
+        <div id="list-pane-other" class="list-pane hidden">
+          <div id="list-subtabs" class="list-subtabs" role="group" aria-label="Which list"></div>
+          <p id="list-hint" class="setting-desc"></p>
+          <div class="list-add-grid">
+            <input type="text" id="list-name-input" class="text-input" maxlength="80" autocomplete="off" placeholder="Add…" />
+            <input type="text" id="list-note-input" class="text-input" maxlength="160" autocomplete="off" placeholder="Note" />
+            <button id="list-add-btn" class="btn-done btn-sm" type="button">Add</button>
+          </div>
+          <div id="list-suggest" class="list-suggest"></div>
+          <div id="list-items" class="task-list"></div>
+          <div class="modal-footer-actions">
+            <button id="list-reset-btn" class="btn-ghost hidden" type="button">Untick all</button>
+          </div>
         </div>
       </div>
     </div>
@@ -495,6 +520,17 @@
             <label for="new-task-time" class="field-label">Time</label>
             <input type="time" id="new-task-time" class="text-input time-input" required />
           </div>
+          <div class="setting-col">
+            <label for="new-task-repeat" class="field-label">Repeats</label>
+            <select id="new-task-repeat" class="text-input select-input">
+              <option value="oneoff">Just once</option>
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week (same weekday as today)</option>
+              <option value="monthly">Every month (same date as today)</option>
+              <option value="quarterly">Every 3 months (same date)</option>
+              <option value="yearly">Every year (same date)</option>
+            </select>
+          </div>
           <button id="save-task-btn" class="btn-done btn-block" type="submit">Save</button>
         </form>
       </div>
@@ -504,8 +540,9 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./motion.js?v=38"></script>
-  <script src="./soundscape.js?v=38"></script>
-  <script src="./app.js?v=38"></script>
+  <script type="module" src="./motion.js?v=39"></script>
+  <script src="./soundscape.js?v=39"></script>
+  <script src="./schedule.js?v=39"></script>
+  <script src="./app.js?v=39"></script>
 </body>
 </html>
