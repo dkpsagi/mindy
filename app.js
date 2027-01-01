@@ -26,6 +26,9 @@
     nudgedForCycle: {},  // { [taskId]: "YYYY-MM-DD" }
     brainDump: [],       // [{ text: string, ts: number }]
     groceries: [],       // [{ id: string, name: string, done: boolean }]
+    skips: {},           // { [taskId]: { day: "YYYY-MM-DD", ts } } — skipped for this time round
+    lists: {},           // { [listKey]: [{ id, name, note, done, updatedAt }] } — carry / kept-at / important lists
+    deletedListItemIds: {}, // { [itemId]: timestamp_ms }
     calendarUrls: [],    // ["https://.../basic.ics"]
     connections: {
       gmailIcs: '',
@@ -33,6 +36,7 @@
       zoomIcs: '',
       icloudIcs: ''
     },
+    location: { at: null, since: 0, home: null, auto: false }, // this phone only; never synced
     lowEnergyDay: null,  // "YYYY-MM-DD" when minimum-day mode is active
     eveningRecapDay: null, // "YYYY-MM-DD" when 21:30 wins recap already spoke
     settings: {
@@ -75,11 +79,6 @@
     voiceHeard: document.getElementById('voice-heard'),
     voiceReply: document.getElementById('voice-reply'),
     testSoundBtn: document.getElementById('test-sound-btn'),
-    settingsBtn: document.getElementById('settings-btn'),
-    statsBtn: document.getElementById('stats-btn'),
-    syncHubBtn: document.getElementById('sync-hub-btn'),
-    syncModal: document.getElementById('sync-modal'),
-    closeSyncBtn: document.getElementById('close-sync-btn'),
     syncAllBtn: document.getElementById('sync-all-btn'),
     syncStatusLine: document.getElementById('sync-status-line'),
     signinGmailBtn: document.getElementById('signin-gmail-btn'),
@@ -96,15 +95,10 @@
     badgeIcloud: document.getElementById('badge-icloud'),
     syncInvitePaste: document.getElementById('sync-invite-paste'),
     syncInviteBtn: document.getElementById('sync-invite-btn'),
-    listsBtn: document.getElementById('lists-btn'),
-    listsModal: document.getElementById('lists-modal'),
-    closeListsBtn: document.getElementById('close-lists-btn'),
     groceryInput: document.getElementById('grocery-input'),
     groceryAddBtn: document.getElementById('grocery-add-btn'),
     groceryList: document.getElementById('grocery-list'),
     groceryClearBtn: document.getElementById('grocery-clear-btn'),
-    statsModal: document.getElementById('stats-modal'),
-    closeStatsBtn: document.getElementById('close-stats-btn'),
     kpiTotal: document.getElementById('kpi-total'),
     kpiDays: document.getElementById('kpi-days'),
     kpiStreak: document.getElementById('kpi-streak'),
@@ -123,6 +117,41 @@
     nowSubtitle: document.getElementById('now-subtitle'),
     nowDoneBtn: document.getElementById('now-done-btn'),
     nowSnoozeBtn: document.getElementById('now-snooze-btn'),
+    nowSkipBtn: document.getElementById('now-skip-btn'),
+    views: document.querySelectorAll('.view'),
+    navBtns: document.querySelectorAll('[data-nav]'),
+    moreTabs: document.querySelectorAll('[data-more-tab]'),
+    todayDock: document.getElementById('today-dock'),
+    awayCard: document.getElementById('away-card'),
+    markHomeBtn: document.getElementById('mark-home-btn'),
+    awayCarryBtn: document.getElementById('away-carry-btn'),
+    awayGpsBtn: document.getElementById('away-gps-btn'),
+    locationChip: document.getElementById('location-chip'),
+    locationLabel: document.getElementById('location-label'),
+    locationModal: document.getElementById('location-modal'),
+    locationModalSub: document.getElementById('location-modal-sub'),
+    closeLocationBtn: document.getElementById('close-location-btn'),
+    locHomeBtn: document.getElementById('loc-home-btn'),
+    locOutBtn: document.getElementById('loc-out-btn'),
+    locAuto: document.getElementById('loc-auto'),
+    locAutoDesc: document.getElementById('loc-auto-desc'),
+    homeLocStatus: document.getElementById('home-loc-status'),
+    setHomeSpotBtn: document.getElementById('set-home-spot-btn'),
+    clearHomeSpotBtn: document.getElementById('clear-home-spot-btn'),
+    tasksAddBtn: document.getElementById('tasks-add-btn'),
+    tasksSummary: document.getElementById('tasks-summary'),
+    newTaskRepeat: document.getElementById('new-task-repeat'),
+    listTabs: document.querySelectorAll('[data-list-tab]'),
+    listPaneGrocery: document.getElementById('list-pane-grocery'),
+    listPaneOther: document.getElementById('list-pane-other'),
+    listSubtabs: document.getElementById('list-subtabs'),
+    listHint: document.getElementById('list-hint'),
+    listNameInput: document.getElementById('list-name-input'),
+    listNoteInput: document.getElementById('list-note-input'),
+    listAddBtn: document.getElementById('list-add-btn'),
+    listSuggest: document.getElementById('list-suggest'),
+    listItemsEl: document.getElementById('list-items'),
+    listResetBtn: document.getElementById('list-reset-btn'),
     nowTimerBtn: document.getElementById('now-timer-btn'),
     focusTimerBar: document.getElementById('focus-timer-bar'),
     focusTimerDisplay: document.getElementById('focus-timer-display'),
@@ -138,8 +167,6 @@
     addTaskForm: document.getElementById('add-task-form'),
     newTaskName: document.getElementById('new-task-name'),
     newTaskTime: document.getElementById('new-task-time'),
-    settingsModal: document.getElementById('settings-modal'),
-    closeSettingsBtn: document.getElementById('close-settings-btn'),
     optVoice: document.getElementById('opt-voice'),
     optNudge: document.getElementById('opt-nudge'),
     optQuiet: document.getElementById('opt-quiet'),
@@ -186,8 +213,12 @@
         historyLog: Array.isArray(parsed.historyLog) ? parsed.historyLog : [],
         brainDump: Array.isArray(parsed.brainDump) ? parsed.brainDump : [],
         groceries: Array.isArray(parsed.groceries) ? parsed.groceries : [],
+        skips: parsed.skips && typeof parsed.skips === 'object' ? parsed.skips : {},
+        lists: parsed.lists && typeof parsed.lists === 'object' ? parsed.lists : {},
+        deletedListItemIds: parsed.deletedListItemIds && typeof parsed.deletedListItemIds === 'object' ? parsed.deletedListItemIds : {},
         calendarUrls: Array.isArray(parsed.calendarUrls) ? parsed.calendarUrls : [],
         connections: { ...DEFAULT_STATE.connections, ...(parsed.connections || {}) },
+        location: { ...DEFAULT_STATE.location, ...(parsed.location || {}) },
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) }
       };
       // Sync default task list once to the 7 confirmed defaults while keeping custom tasks & history
@@ -252,7 +283,10 @@
       historyLog: state.historyLog,
       groceries: state.groceries,
       deletedTaskIds: state.deletedTaskIds || {},
-      deletedGroceryIds: state.deletedGroceryIds || {}
+      deletedGroceryIds: state.deletedGroceryIds || {},
+      skips: state.skips || {},
+      lists: state.lists || {},
+      deletedListItemIds: state.deletedListItemIds || {}
     };
   }
 
@@ -264,7 +298,7 @@
     if (!remote || typeof remote !== 'object') return false;
     const prevTasksSig = (state.tasks || []).map((t) => `${t.id}:${t.name}:${t.time}:${t.updatedAt || 0}`).join('|');
     const prevCompSig = JSON.stringify(state.completions || {});
-    const prevGrocSig = JSON.stringify(state.groceries || {});
+    const prevGrocSig = JSON.stringify(state.groceries || {}) + JSON.stringify(state.lists || {}) + JSON.stringify(state.skips || {});
 
     if (Array.isArray(remote.tasks)) state.tasks = remote.tasks;
     if (remote.completions && typeof remote.completions === 'object') state.completions = remote.completions;
@@ -275,12 +309,15 @@
     if (Array.isArray(remote.groceries)) state.groceries = remote.groceries;
     if (remote.deletedTaskIds && typeof remote.deletedTaskIds === 'object') state.deletedTaskIds = remote.deletedTaskIds;
     if (remote.deletedGroceryIds && typeof remote.deletedGroceryIds === 'object') state.deletedGroceryIds = remote.deletedGroceryIds;
+    if (remote.skips && typeof remote.skips === 'object') state.skips = remote.skips;
+    if (remote.lists && typeof remote.lists === 'object') state.lists = remote.lists;
+    if (remote.deletedListItemIds && typeof remote.deletedListItemIds === 'object') state.deletedListItemIds = remote.deletedListItemIds;
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
     const nextTasksSig = (state.tasks || []).map((t) => `${t.id}:${t.name}:${t.time}:${t.updatedAt || 0}`).join('|');
     const nextCompSig = JSON.stringify(state.completions || {});
-    const nextGrocSig = JSON.stringify(state.groceries || {});
+    const nextGrocSig = JSON.stringify(state.groceries || {}) + JSON.stringify(state.lists || {}) + JSON.stringify(state.skips || {});
     return prevTasksSig !== nextTasksSig || prevCompSig !== nextCompSig || prevGrocSig !== nextGrocSig;
   }
 
@@ -301,6 +338,7 @@
         if (changed) {
           render();
           renderGroceries();
+          renderLists();
         }
       }
       setCloudStatus(`Synced · Live (${cloudSyncCode})`);
@@ -323,6 +361,7 @@
         if (changed) {
           render();
           renderGroceries();
+          renderLists();
           if (state.tasks.length > prevCount) {
             showToast('Synced new task from laptop');
           }
@@ -397,17 +436,19 @@
     return state.lowEnergyDay === getAnchorDay();
   }
 
+  // Repeats (daily, weekly, monthly, every 3 months, yearly, just once) live in schedule.js.
+  // A task shows on Today when its time has come and stays until it is done or skipped.
   function isTaskDueToday(task) {
-    const today = getAnchorDay();
-    if (task.type === 'oneoff') {
-      // Unfinished added tasks carry over until completed; completed ones stay visible for today only
-      return !state.completions[task.id] || state.completions[task.id] === today;
-    }
-    return true;
+    return window.MindySchedule.isVisible(task, state, getAnchorDay());
   }
 
+  function isTaskSkippedToday(task) {
+    return window.MindySchedule.isSkippedToday(task, state, getAnchorDay());
+  }
+
+  // Handled today: done or skipped
   function isTaskDoneForCycle(task) {
-    return state.completions[task.id] === getAnchorDay();
+    return state.completions[task.id] === getAnchorDay() || isTaskSkippedToday(task);
   }
 
   function getTaskStatus(task, now = new Date()) {
@@ -452,9 +493,9 @@
     requestWakeLock();
     playChime('success');
     const focus = pickFocusTask(new Date());
-    if (focus && window.TaskSoundscape && !isQuietHours()) {
+    if (focus && window.TaskSoundscape && !isQuietHours() && isAtHome()) {
       setTimeout(() => {
-        if (!soundArmed || isQuietHours()) return;
+        if (!soundArmed || isQuietHours() || !isAtHome()) return;
         window.TaskSoundscape.playTaskSound(focus.id, 30, audioCtx);
       }, 450);
     }
@@ -467,7 +508,11 @@
   function playChime(kind = 'alert') {
     if (!soundArmed || !audioCtx) return;
     ensureAudioContext();
-    if (kind !== 'success' && isQuietHours()) return;
+    if (kind !== 'success' && kind !== 'home' && isQuietHours()) return;
+    if (window.TaskSoundscape && window.TaskSoundscape.playUiSound) {
+      window.TaskSoundscape.playUiSound(kind, audioCtx);
+      return;
+    }
 
     const now = audioCtx.currentTime;
     const notes = kind === 'celebrate'
@@ -591,6 +636,8 @@
         unmarkTaskDone(act.taskId);
       } else if (act.type === 'snooze' && act.taskId) {
         snoozeTask(act.taskId, Number(act.minutes) || 15);
+      } else if (act.type === 'skip' && act.taskId) {
+        skipTask(act.taskId);
       } else if (act.type === 'add_task' && act.name) {
         const now = new Date();
         const fallbackTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -598,10 +645,12 @@
           id: 'custom_' + Date.now(),
           name: act.name,
           emoji: '📌',
-          type: 'oneoff',
+          type: window.MindySchedule.REPEATS.some((r) => r.id === act.repeat) ? act.repeat : 'oneoff',
           onlyDate: getAnchorDay(now),
+          startDate: getAnchorDay(now),
           time: act.time || fallbackTime,
-          hasTimer: false
+          hasTimer: false,
+          updatedAt: Date.now()
         });
         saveState();
         render();
@@ -657,7 +706,7 @@
         'Never shame or highlight missed tasks. Celebrate wins and suggest tiny 3-minute starter steps when the user feels stuck or overwhelmed.',
         'Your reply will be spoken aloud by a warm female voice, so keep "reply" to 1-2 short natural sentences with no markdown or emojis.',
         'Return valid JSON with exact shape: {"reply": string, "actions": Array}.',
-        'Allowed actions: {"type":"mark_done","taskId":"..."}, {"type":"uncheck","taskId":"..."}, {"type":"snooze","taskId":"...","minutes":15}, {"type":"add_task","name":"...","time":"HH:MM","type":"oneoff"}, {"type":"reschedule","taskId":"...","time":"HH:MM"}, {"type":"start_timer","minutes":3}, {"type":"stop_timer"}, {"type":"set_low_energy","enabled":true}, {"type":"save_note","text":"..."}, {"type":"clear_notes"}.',
+        'Allowed actions: {"type":"mark_done","taskId":"..."}, {"type":"uncheck","taskId":"..."}, {"type":"snooze","taskId":"...","minutes":15}, {"type":"skip","taskId":"..."}, {"type":"add_task","name":"...","time":"HH:MM","repeat":"oneoff|daily|weekly|monthly|quarterly|yearly"}, {"type":"reschedule","taskId":"...","time":"HH:MM"}, {"type":"start_timer","minutes":3}, {"type":"stop_timer"}, {"type":"set_low_energy","enabled":true}, {"type":"save_note","text":"..."}, {"type":"clear_notes"}.',
         `Current time: ${payload.nowIso}`,
         `Low-energy minimum day mode: ${Boolean(payload.lowEnergy)}`,
         `Parked brain-dump notes: ${JSON.stringify(payload.notes)}`,
@@ -855,6 +904,45 @@
       return;
     }
 
+    // 2a. Where am I: "I'm home", "I'm back", "heading out", "leaving"
+    if (/\b(i'?m|i am) (home|back)\b|\bback home\b/.test(cmd)) {
+      setLocation('home');
+      voiceRespond('Welcome home.');
+      return;
+    }
+    if (/\b(heading out|leaving|going out|i'?m out)\b/.test(cmd)) {
+      setLocation('out');
+      activeListTab = 'carry';
+      showView('lists');
+      voiceRespond('Okay, tasks are paused until you are home. Here is what to carry.');
+      return;
+    }
+
+    // 2b. Skip this time: "skip", "skip laundry", "not today"
+    if (cmd.includes('skip') || cmd.includes('not today')) {
+      const target = matchedTask || pickFocusTask();
+      if (target && !isTaskDoneForCycle(target)) {
+        skipTask(target.id);
+        voiceRespond(`Okay, skipping ${target.name} this time.`);
+      } else {
+        voiceRespond('Nothing to skip right now.');
+      }
+      return;
+    }
+
+    // 2c. What to carry: "what do I need for the office / hike / trip"
+    const carryKey = cmd.includes('office') || cmd.includes('work') ? 'carry_office'
+      : cmd.includes('hike') || cmd.includes('trek') ? 'carry_hike'
+      : cmd.includes('trip') || cmd.includes('travel') ? 'carry_travel' : null;
+    if (carryKey && ['carry', 'take', 'pack', 'need', 'bring'].some((w) => cmd.includes(w))) {
+      const info = findListInfo(carryKey);
+      const items = listItems(carryKey).filter((i) => !i.done).map((i) => i.name);
+      voiceRespond(items.length
+        ? `For ${info.label.toLowerCase()}: ${items.slice(0, 8).join(', ')}.`
+        : `Your ${info.label.toLowerCase()} list is all ticked.`);
+      return;
+    }
+
     // 3. Snooze (supports custom minutes like "snooze 30 minutes" or default 15)
     if (cmd.includes('snooze') || cmd.includes('later') || cmd.includes('remind me') || cmd.includes('postpone')) {
       const minsMatch = cmd.match(/(\d+)\s*(?:min|minute|minutes)/);
@@ -1037,7 +1125,7 @@
 
   function scheduleNextTaskSound(delayMs = 850) {
     clearTimeout(nextTaskSoundTimer);
-    if (!soundArmed || isQuietHours() || !window.TaskSoundscape) return;
+    if (!soundArmed || isQuietHours() || !window.TaskSoundscape || !isAtHome()) return;
     const nextFocus = pickFocusTask(new Date());
     if (!nextFocus) return;
     const targetId = nextFocus.id;
@@ -1075,7 +1163,8 @@
       els.nowCard.classList.remove('is-celebrating');
       void els.nowCard.offsetWidth;
       els.nowCard.classList.add('is-celebrating');
-      setTimeout(() => els.nowCard.classList.remove('is-celebrating'), 700);
+      setTimeout(() => els.nowCard.classList.remove('is-celebrating'), 900);
+      burstConfetti(els.nowCard, allCleared ? 28 : 14);
     }
     if (allCleared) {
       showToast('🎉 All tasks done! Celebrate your win!');
@@ -1087,10 +1176,31 @@
     if (!allCleared) scheduleNextTaskSound(850);
   }
 
+  // Small, quick burst of soft dots from the Done button (skipped when reduced motion is on)
+  function burstConfetti(anchor, count = 14) {
+    if (!anchor || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = document.createElement('div');
+    layer.className = 'burst';
+    const colors = ['#6bd8cb', '#9ef2e6', '#ffddb8', '#c8f7f0', '#f5d08a'];
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('i');
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const dist = 60 + Math.random() * 70;
+      dot.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+      dot.style.setProperty('--dy', `${Math.sin(angle) * dist - 30}px`);
+      dot.style.setProperty('--d', `${0.55 + Math.random() * 0.35}s`);
+      dot.style.background = colors[i % colors.length];
+      layer.appendChild(dot);
+    }
+    anchor.appendChild(layer);
+    setTimeout(() => layer.remove(), 1100);
+  }
+
   function unmarkTaskDone(taskId) {
     const prevFocus = pickFocusTask(new Date());
     const today = getAnchorDay();
     delete state.completions[taskId];
+    if (state.skips) delete state.skips[taskId];
     if (!state.unmarkedAt) state.unmarkedAt = {};
     state.unmarkedAt[taskId] = Date.now();
     if (Array.isArray(state.historyLog)) {
@@ -1120,6 +1230,23 @@
     if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
     saveState();
     showToast(`Snoozed ${minutes}m`);
+    render();
+    scheduleNextTaskSound(250);
+  }
+
+  // Skip: let this time round go without doing it. Not logged as done, no guilt.
+  function skipTask(taskId) {
+    const task = state.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (!state.skips) state.skips = {};
+    state.skips[taskId] = { day: getAnchorDay(), ts: Date.now() };
+    delete state.snoozedUntil[taskId];
+    clearTimeout(nextTaskSoundTimer);
+    if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
+    saveState();
+    const repeat = window.MindySchedule.repeatOf(task);
+    playChime('skip');
+    showToast(repeat === 'oneoff' ? `Skipped ${task.name}` : `Skipped ${task.name} this time`);
     render();
     scheduleNextTaskSound(250);
   }
@@ -1155,7 +1282,7 @@
   }
 
   function checkAlerts(now = new Date()) {
-    if (!soundArmed || isQuietHours(now)) return;
+    if (!soundArmed || isQuietHours(now) || !isAtHome()) return;
     const today = getAnchorDay(now);
 
     for (const task of state.tasks) {
@@ -1277,13 +1404,30 @@
     els.soundPill.className = 'icon-btn ' + (quiet ? 'is-quiet' : soundArmed ? '' : 'is-muted');
     els.soundPill.innerHTML = quiet ? SVG_MOON : soundArmed ? SVG_SOUND : SVG_MUTED;
     if (els.voicePill) {
-      els.voicePill.className = 'pill ' + (voiceListening ? 'pill-listening' : 'pill-muted');
+      els.voicePill.className = 'nav-voice pill ' + (voiceListening ? 'pill-listening' : 'pill-muted');
       els.voiceLabel.textContent = voiceListening ? 'Listening' : 'Off';
     }
     if (els.voiceConsole) {
       els.voiceConsole.classList.toggle('hidden', !voiceListening);
     }
     document.body.classList.toggle('voice-first', voiceListening);
+
+    // Home gate: tasks appear only once the person marks themselves at home
+    const atHome = isAtHome();
+    renderLocationChip();
+    document.body.classList.toggle('is-away', !atHome);
+    els.awayCard.classList.toggle('hidden', atHome);
+    els.nowCard.classList.toggle('hidden', !atHome);
+    els.todayDock.classList.toggle('hidden', !atHome);
+    if (!atHome) {
+      document.body.dataset.state = 'away';
+      els.marqueeBanner.classList.remove('state-calm', 'state-due', 'state-overdue', 'state-all-done');
+      els.marqueeBanner.classList.add('state-away');
+      setMarqueeText('MINDY  •  MARK YOURSELF AT HOME TO SEE TODAY\'S TASKS  •  ');
+      if (window.TaskMotion) window.TaskMotion.setScene('default');
+      return;
+    }
+    els.marqueeBanner.classList.remove('state-away');
 
     // Focus Hero Card & Running Marquee Banner
     const focus = pickFocusTask(now);
@@ -1305,6 +1449,7 @@
       els.nowSubtitle.textContent = 'Every task is complete — enjoy your moment.';
       els.nowDoneBtn.classList.add('hidden');
       els.nowSnoozeBtn.classList.add('hidden');
+      if (els.nowSkipBtn) els.nowSkipBtn.classList.add('hidden');
       els.nowTimerBtn.classList.add('hidden');
     } else {
       const status = getTaskStatus(focus, now);
@@ -1337,6 +1482,10 @@
 
       els.nowDoneBtn.classList.remove('hidden');
       els.nowSnoozeBtn.classList.remove('hidden');
+      if (els.nowSkipBtn) {
+        els.nowSkipBtn.classList.remove('hidden');
+        els.nowSkipBtn.onclick = () => skipTask(focus.id);
+      }
       els.nowTimerBtn.classList.toggle('hidden', !focus.hasTimer);
 
       els.nowDoneBtn.onclick = () => markTaskDone(focus.id);
@@ -1345,7 +1494,7 @@
     }
 
     // Today's Progress Ring (all tasks due today share equal weight)
-    const dueToday = state.tasks.filter((t) => isTaskDueToday(t));
+    const dueToday = state.tasks.filter((t) => isTaskDueToday(t) && !isTaskSkippedToday(t));
     const doneToday = dueToday.filter((t) => isTaskDoneForCycle(t)).length;
     const pct = dueToday.length ? Math.round((doneToday / dueToday.length) * 100) : 0;
     els.progressCount.textContent = `${doneToday}/${dueToday.length}`;
@@ -1360,7 +1509,7 @@
       .filter((t) => !isTaskDoneForCycle(t) && isTaskDueToday(t) && t.id !== focusId)
       .sort((a, b) => a.time.localeCompare(b.time));
     const doneTasks = state.tasks
-      .filter((t) => isTaskDoneForCycle(t))
+      .filter((t) => isTaskDoneForCycle(t) && isTaskDueToday(t))
       .sort((a, b) => a.time.localeCompare(b.time));
 
     const pillParts = [];
@@ -1375,7 +1524,7 @@
 
   function renderHorizontalBar(container, tasks) {
     const signature = tasks
-      .map((t) => `${t.id}|${t.name}|${t.emoji}|${t.time}|${isTaskDoneForCycle(t) ? 1 : 0}`)
+      .map((t) => `${t.id}|${t.name}|${t.emoji}|${t.time}|${isTaskDoneForCycle(t) ? 1 : 0}|${isTaskSkippedToday(t) ? 1 : 0}`)
       .join(';;');
     if (signature === lastBarSignature) return;
     lastBarSignature = signature;
@@ -1389,8 +1538,9 @@
       const done = isTaskDoneForCycle(task);
       const chip = document.createElement('div');
       chip.className = 'task-chip' + (done ? ' is-done' : '');
-      const iconText = done ? '✓' : escapeHtml(task.emoji);
-      const subText = done ? 'Done' : escapeHtml(task.time);
+      const skipped = isTaskSkippedToday(task);
+      const iconText = skipped ? '↷' : done ? '✓' : escapeHtml(task.emoji);
+      const subText = skipped ? 'Skipped' : done ? 'Done' : escapeHtml(task.time);
       chip.innerHTML = `
         <span class="task-chip-emoji">${iconText}</span>
         <div class="task-chip-info">
@@ -1526,6 +1676,173 @@
       });
       els.groceryList.appendChild(row);
     }
+  }
+
+  // ── Lists: what to carry, where things are kept, important stuff ──
+  const LIST_GROUPS = {
+    carry: {
+      hint: 'Tick each thing as it goes in your bag. Untick all when you are back.',
+      lists: [
+        { key: 'carry_office', label: 'Office', emoji: '💼', notePh: 'Note (optional)',
+          suggest: ['Phone', 'Keys', 'Wallet', 'Laptop', 'Laptop charger', 'ID badge', 'Earphones', 'Water bottle', 'Lunch', 'Medication'] },
+        { key: 'carry_hike', label: 'Hike', emoji: '🥾', notePh: 'Note (optional)',
+          suggest: ['Water', 'Snacks', 'Sunscreen', 'Hat', 'Rain jacket', 'First-aid kit', 'Power bank', 'Offline map', 'Torch', 'Medication'] },
+        { key: 'carry_travel', label: 'Multi-day trip', emoji: '🧳', notePh: 'How many, or a note',
+          suggest: ['ID or passport', 'Tickets and bookings', 'Phone charger', 'Medication', 'Toothbrush and paste', 'Clothes for each day', 'Sleepwear', 'Travel adapter', 'Glasses or contacts', 'Cash and cards'] }
+      ]
+    },
+    kept: {
+      hint: 'What lives here and exactly where, so you do not have to hunt. Tick when you have checked it is there.',
+      lists: [
+        { key: 'room_bedroom', label: 'Bedroom', emoji: '🛏️', notePh: 'Where exactly? e.g. top drawer',
+          suggest: ['Spare keys', 'Chargers', 'Glasses', 'Medication', 'Documents folder', 'Torch'] },
+        { key: 'room_living', label: 'Living room', emoji: '🛋️', notePh: 'Where exactly? e.g. shelf by the TV',
+          suggest: ['TV remote', 'Spare batteries', 'Scissors', 'Tape', 'First-aid kit', 'Umbrella'] },
+        { key: 'room_bag', label: 'Bag', emoji: '🎒', notePh: 'Which pocket?',
+          suggest: ['Wallet', 'Keys', 'Earphones', 'Pen', 'Tissues', 'Hand sanitiser', 'Power bank', 'Lip balm'] }
+      ]
+    },
+    important: {
+      hint: 'Things you should never lose track of. Add the detail you would need in a hurry.',
+      lists: [
+        { key: 'imp_products', label: 'Products', emoji: '📦', notePh: 'Model, warranty, where you bought it', suggest: [] },
+        { key: 'imp_devices', label: 'Devices', emoji: '💻', notePh: 'Serial number, where it is kept', suggest: [] },
+        { key: 'imp_notes', label: 'Notes', emoji: '📝', notePh: 'The detail to remember', suggest: [] },
+        { key: 'imp_people', label: 'People', emoji: '👤', notePh: 'Phone, or how you know them', suggest: [] },
+        { key: 'imp_places', label: 'Places', emoji: '🏠', notePh: 'Address or opening hours', suggest: [] },
+        { key: 'imp_locations', label: 'Locations', emoji: '📍', notePh: 'Address or map link', suggest: [] }
+      ]
+    }
+  };
+  let activeListTab = 'grocery';
+  const activeListKey = { carry: 'carry_office', kept: 'room_bedroom', important: 'imp_products' };
+
+  function findListInfo(key) {
+    for (const g of Object.values(LIST_GROUPS)) {
+      const found = g.lists.find((l) => l.key === key);
+      if (found) return found;
+    }
+    return { key, label: 'List', emoji: '•', notePh: 'Note', suggest: [] };
+  }
+
+  function listItems(key) {
+    if (!state.lists || typeof state.lists !== 'object') state.lists = {};
+    if (!Array.isArray(state.lists[key])) state.lists[key] = [];
+    return state.lists[key];
+  }
+
+  function addListItem(key, name, note = '') {
+    const clean = String(name || '').trim().slice(0, 80);
+    if (!clean) return false;
+    const items = listItems(key);
+    if (items.some((i) => i.name.toLowerCase() === clean.toLowerCase())) {
+      showToast(`${clean} is already on this list`);
+      return false;
+    }
+    items.push({
+      id: 'li_' + Date.now() + Math.random().toString(36).slice(2, 6),
+      name: clean,
+      note: String(note || '').trim().slice(0, 160),
+      done: false,
+      updatedAt: Date.now()
+    });
+    saveState();
+    return true;
+  }
+
+  function setListTab(tab) {
+    activeListTab = tab;
+    els.listTabs.forEach((b) => b.classList.toggle('active', b.dataset.listTab === tab));
+    if (els.listPaneGrocery) els.listPaneGrocery.classList.toggle('hidden', tab !== 'grocery');
+    if (els.listPaneOther) els.listPaneOther.classList.toggle('hidden', tab === 'grocery');
+    if (tab === 'grocery') renderGroceries(); else renderLists();
+  }
+
+  function renderLists() {
+    if (!els.listItemsEl || activeListTab === 'grocery') return;
+    const group = LIST_GROUPS[activeListTab];
+    const key = activeListKey[activeListTab];
+    const info = findListInfo(key);
+    const items = listItems(key);
+
+    els.listSubtabs.innerHTML = '';
+    for (const l of group.lists) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'list-chip' + (l.key === key ? ' active' : '');
+      const count = listItems(l.key).length;
+      btn.innerHTML = `<span aria-hidden="true">${l.emoji}</span> ${escapeHtml(l.label)}${count ? ` <span class="list-chip-count">${count}</span>` : ''}`;
+      btn.addEventListener('click', () => {
+        activeListKey[activeListTab] = l.key;
+        renderLists();
+      });
+      els.listSubtabs.appendChild(btn);
+    }
+    els.listHint.textContent = group.hint;
+    els.listNameInput.placeholder = `Add to ${info.label.toLowerCase()}…`;
+    els.listNoteInput.placeholder = info.notePh;
+
+    const have = new Set(items.map((i) => i.name.toLowerCase()));
+    const suggestions = info.suggest.filter((s) => !have.has(s.toLowerCase()));
+    els.listSuggest.innerHTML = '';
+    els.listSuggest.classList.toggle('hidden', suggestions.length === 0);
+    for (const sug of suggestions) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'suggest-chip';
+      chip.textContent = `+ ${sug}`;
+      chip.addEventListener('click', () => {
+        if (addListItem(key, sug)) renderLists();
+      });
+      els.listSuggest.appendChild(chip);
+    }
+
+    els.listItemsEl.innerHTML = '';
+    if (items.length === 0) {
+      els.listItemsEl.innerHTML = `<div class="empty-state">Nothing here yet. Add your own${suggestions.length ? ' or tap a suggestion' : ''}.</div>`;
+    }
+    for (const item of items) {
+      const row = document.createElement('div');
+      row.className = 'task-item list-row' + (item.done ? ' is-done' : '');
+      row.innerHTML = `
+        <div class="task-check">${item.done ? '✓' : ''}</div>
+        <div class="task-info">
+          <div class="task-name">${escapeHtml(item.name)}</div>
+          ${item.note ? `<div class="list-note">${escapeHtml(item.note)}</div>` : ''}
+        </div>
+        <button class="row-btn" type="button" data-act="edit" aria-label="Edit ${escapeHtml(item.name)}">✎</button>
+        <button class="row-btn" type="button" data-act="del" aria-label="Remove ${escapeHtml(item.name)}">✕</button>
+      `;
+      row.addEventListener('click', (e) => {
+        const act = e.target.closest('[data-act]');
+        if (act && act.dataset.act === 'del') {
+          state.lists[key] = items.filter((i) => i.id !== item.id);
+          state.deletedListItemIds[item.id] = Date.now();
+          saveState();
+          renderLists();
+          showToast(`Removed ${item.name}`);
+          return;
+        }
+        if (act && act.dataset.act === 'edit') {
+          const nextName = window.prompt('Name', item.name);
+          if (nextName === null) return;
+          const nextNote = window.prompt(info.notePh, item.note || '');
+          item.name = nextName.trim().slice(0, 80) || item.name;
+          if (nextNote !== null) item.note = nextNote.trim().slice(0, 160);
+          item.updatedAt = Date.now();
+          saveState();
+          renderLists();
+          return;
+        }
+        item.done = !item.done;
+        item.updatedAt = Date.now();
+        saveState();
+        renderLists();
+      });
+      els.listItemsEl.appendChild(row);
+    }
+    const anyDone = items.some((i) => i.done);
+    els.listResetBtn.classList.toggle('hidden', !anyDone);
   }
 
   function getAllCalendarUrls() {
@@ -1718,6 +2035,12 @@
     }
   }
 
+  function repeatOptions(selected) {
+    return window.MindySchedule.REPEATS
+      .map((r) => `<option value="${r.id}"${r.id === selected ? ' selected' : ''}>${escapeHtml(r.label)}</option>`)
+      .join('');
+  }
+
   function openSettings() {
     els.optVoice.checked = state.settings.voiceEnabled;
     els.optNudge.checked = state.settings.nudgeEnabled;
@@ -1726,26 +2049,274 @@
     if (els.optSyncCode) els.optSyncCode.value = cloudSyncCode || '';
     if (els.optCalUrls) els.optCalUrls.value = (state.calendarUrls || []).join('\n');
 
-    els.scheduleEditor.innerHTML = '';
-    for (const task of state.tasks) {
-      const row = document.createElement('div');
-      row.className = 'sched-row';
-      row.innerHTML = `
-        <label>${escapeHtml(task.emoji)} ${escapeHtml(task.name)}</label>
-        <input type="time" value="${escapeHtml(task.time)}" data-id="${escapeHtml(task.id)}" />
-      `;
-      row.querySelector('input').addEventListener('change', (e) => {
-        task.time = e.target.value;
-        task.updatedAt = Date.now();
-        delete state.alertedForCycle[task.id];
-        delete state.nudgedForCycle[task.id];
-        saveState();
-        render();
-      });
-      els.scheduleEditor.appendChild(row);
-    }
-    els.settingsModal.classList.remove('hidden');
+    renderLocationSettings();
   }
+
+  // ── Tasks screen: every task, grouped by how often it comes back ──
+  function renderTaskManager() {
+    const S = window.MindySchedule;
+    const today = getAnchorDay();
+    els.scheduleEditor.innerHTML = '';
+    const dueNow = state.tasks.filter((t) => isTaskDueToday(t) && !isTaskDoneForCycle(t)).length;
+    if (els.tasksSummary) {
+      els.tasksSummary.textContent = state.tasks.length
+        ? `${state.tasks.length} ${state.tasks.length === 1 ? 'task' : 'tasks'} · ${dueNow} open today`
+        : 'Nothing yet. Add the first one.';
+    }
+    for (const rep of S.REPEATS) {
+      const group = state.tasks
+        .filter((t) => S.repeatOf(t) === rep.id)
+        .sort((a, b) => a.time.localeCompare(b.time));
+      if (!group.length) continue;
+      const section = document.createElement('section');
+      section.className = 'task-group';
+      section.innerHTML = `<h3 class="task-group-title">${escapeHtml(rep.label)} <span>${group.length}</span></h3>`;
+      for (const task of group) {
+        const done = state.completions[task.id] === today;
+        const skipped = isTaskSkippedToday(task);
+        const open = isTaskDueToday(task) && !isTaskDoneForCycle(task);
+        const statusText = done ? 'Done today' : skipped ? 'Skipped today' : open ? 'Today' : '';
+        const row = document.createElement('div');
+        row.className = 'sched-row' + (done || skipped ? ' is-handled' : '');
+        row.innerHTML = `
+          <div class="sched-main">
+            <span class="sched-emoji" aria-hidden="true">${escapeHtml(task.emoji || '📌')}</span>
+            <div class="sched-text">
+              <div class="sched-name">${escapeHtml(task.name)}</div>
+              ${statusText ? `<div class="sched-status">${statusText}</div>` : ''}
+            </div>
+            <button class="row-btn" type="button" data-act="del" aria-label="Delete ${escapeHtml(task.name)}">✕</button>
+          </div>
+          <div class="sched-controls">
+            <select class="sched-repeat" aria-label="How often">${repeatOptions(S.repeatOf(task))}</select>
+            <input type="time" value="${escapeHtml(task.time)}" aria-label="Time" />
+          </div>
+        `;
+        row.querySelector('select').addEventListener('change', (e) => {
+          task.type = e.target.value;
+          if (!task.startDate) task.startDate = today;
+          task.onlyDate = task.onlyDate || today;
+          task.updatedAt = Date.now();
+          saveState();
+          render();
+          renderTaskManager();
+          showToast(`${task.name}: ${S.label(task.type).toLowerCase()}`);
+        });
+        row.querySelector('input').addEventListener('change', (e) => {
+          task.time = e.target.value;
+          task.updatedAt = Date.now();
+          delete state.alertedForCycle[task.id];
+          delete state.nudgedForCycle[task.id];
+          saveState();
+          render();
+        });
+        row.querySelector('[data-act="del"]').addEventListener('click', () => {
+          if (!window.confirm(`Delete "${task.name}"?`)) return;
+          state.tasks = state.tasks.filter((t) => t.id !== task.id);
+          if (!state.deletedTaskIds) state.deletedTaskIds = {};
+          state.deletedTaskIds[task.id] = Date.now();
+          saveState();
+          render();
+          renderTaskManager();
+          showToast(`Deleted ${task.name}`);
+        });
+        section.appendChild(row);
+      }
+      els.scheduleEditor.appendChild(section);
+    }
+  }
+
+  // ── Bottom navigation ──
+  let activeView = 'home';
+  let activeMoreTab = 'activity';
+
+  function showView(name) {
+    if (!['home', 'tasks', 'lists', 'more'].includes(name)) name = 'home';
+    const changed = name !== activeView;
+    activeView = name;
+    document.body.dataset.view = name;
+    els.views.forEach((v) => v.classList.toggle('is-active', v.dataset.view === name));
+    els.navBtns.forEach((b) => {
+      const on = b.dataset.nav === name;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    if (name === 'tasks') renderTaskManager();
+    if (name === 'lists') setListTab(activeListTab);
+    if (name === 'more') showMoreTab(activeMoreTab);
+    if (name === 'home') render();
+    if (changed) playChime('tap');
+  }
+
+  function showMoreTab(tab) {
+    activeMoreTab = tab;
+    els.moreTabs.forEach((b) => b.classList.toggle('active', b.dataset.moreTab === tab));
+    ['activity', 'sync', 'settings'].forEach((id) => {
+      const pane = document.getElementById(`more-${id}`);
+      if (pane) pane.classList.toggle('hidden', id !== tab);
+    });
+    if (tab === 'activity') renderStatsModal();
+    if (tab === 'sync') renderSyncModal();
+    if (tab === 'settings') openSettings();
+  }
+
+  els.navBtns.forEach((b) => b.addEventListener('click', () => showView(b.dataset.nav)));
+  els.moreTabs.forEach((b) => b.addEventListener('click', () => { showMoreTab(b.dataset.moreTab); playChime('tap'); }));
+  if (els.tasksAddBtn) els.tasksAddBtn.addEventListener('click', () => openAddTaskModal());
+
+  // ── At home? Tasks show only after the person marks themselves at home ──
+  const HOME_RADIUS_M = 150;
+  let geoWatchId = null;
+
+  function isAtHome() {
+    return Boolean(state.location && state.location.at === 'home');
+  }
+
+  function setLocation(at, source = 'manual') {
+    const prev = state.location.at;
+    state.location.at = at;
+    state.location.since = Date.now();
+    saveState(true);
+    if (prev === at) { render(); return; }
+    if (at === 'home') {
+      ensureAudioContext();
+      playChime('home');
+      showToast(source === 'gps' ? 'Welcome home — you’re back' : 'Welcome home');
+      if (els.nowCard) {
+        els.nowCard.classList.remove('is-arriving');
+        void els.nowCard.offsetWidth;
+        els.nowCard.classList.add('is-arriving');
+        setTimeout(() => els.nowCard.classList.remove('is-arriving'), 900);
+      }
+      render();
+      scheduleNextTaskSound(900);
+    } else {
+      clearTimeout(nextTaskSoundTimer);
+      if (window.TaskSoundscape) window.TaskSoundscape.stopTaskSound();
+      playChime('skip');
+      showToast(source === 'gps' ? 'You’ve left home — tasks are paused' : 'Tasks paused until you’re home');
+      render();
+    }
+  }
+
+  function renderLocationChip() {
+    const home = isAtHome();
+    els.locationChip.classList.toggle('is-home', home);
+    els.locationChip.classList.toggle('is-away', !home);
+    els.locationLabel.textContent = home ? 'At home' : state.location.at === 'out' ? 'Out' : 'Not at home';
+  }
+
+  function distanceMeters(a, b) {
+    const R = 6371000;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function handlePosition(pos) {
+    const here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    const home = state.location.home;
+    if (!home) return;
+    const d = distanceMeters(here, home);
+    if (d <= HOME_RADIUS_M && !isAtHome()) setLocation('home', 'gps');
+    else if (d > HOME_RADIUS_M + 80 && isAtHome()) setLocation('out', 'gps');
+  }
+
+  function startGeoWatch() {
+    if (!('geolocation' in navigator) || geoWatchId !== null) return;
+    geoWatchId = navigator.geolocation.watchPosition(handlePosition, () => {}, {
+      enableHighAccuracy: false, maximumAge: 60000, timeout: 30000
+    });
+  }
+
+  function stopGeoWatch() {
+    if (geoWatchId !== null && 'geolocation' in navigator) navigator.geolocation.clearWatch(geoWatchId);
+    geoWatchId = null;
+  }
+
+  // Save the current spot as home (asks for location permission once)
+  function useThisSpotAsHome(then) {
+    if (!('geolocation' in navigator)) {
+      showToast('This browser can’t share location — use “I’m home” instead');
+      return;
+    }
+    showToast('Finding this spot…');
+    navigator.geolocation.getCurrentPosition((pos) => {
+      state.location.home = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0) };
+      state.location.auto = true;
+      saveState(true);
+      startGeoWatch();
+      renderLocationSettings();
+      setLocation('home', 'manual');
+      showToast('Home saved — Mindy will notice when you’re back');
+      if (then) then();
+    }, () => {
+      showToast('Location not allowed — you can still tap “I’m home”');
+    }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  }
+
+  function renderLocationSettings() {
+    const L = state.location;
+    const text = L.home
+      ? `Home spot saved. ${L.auto ? 'Mindy notices when you arrive or leave.' : 'Automatic check-in is off.'}`
+      : 'No home spot saved. Tap “I’m home” when you arrive, or save this spot.';
+    if (els.homeLocStatus) els.homeLocStatus.textContent = text;
+    if (els.clearHomeSpotBtn) els.clearHomeSpotBtn.classList.toggle('hidden', !L.home);
+    if (els.locAuto) els.locAuto.checked = Boolean(L.home && L.auto);
+    if (els.locAutoDesc) {
+      els.locAutoDesc.textContent = L.home
+        ? 'Uses your location on this phone only. Nothing is sent anywhere.'
+        : 'Saves where you are now as home. Location stays on this phone.';
+    }
+  }
+
+  function openLocationModal() {
+    renderLocationSettings();
+    const home = isAtHome();
+    els.locHomeBtn.classList.toggle('hidden', home);
+    els.locOutBtn.classList.toggle('hidden', !home);
+    els.locationModalSub.textContent = home ? 'You’re marked at home' : 'Home tasks show only when you’re at home';
+    els.locationModal.classList.remove('hidden');
+  }
+
+  els.locationChip.addEventListener('click', openLocationModal);
+  els.closeLocationBtn.addEventListener('click', () => els.locationModal.classList.add('hidden'));
+  els.markHomeBtn.addEventListener('click', () => setLocation('home'));
+  els.locHomeBtn.addEventListener('click', () => { els.locationModal.classList.add('hidden'); setLocation('home'); });
+  els.locOutBtn.addEventListener('click', () => {
+    els.locationModal.classList.add('hidden');
+    setLocation('out');
+    activeListTab = 'carry';
+    showView('lists');
+  });
+  els.awayCarryBtn.addEventListener('click', () => { activeListTab = 'carry'; showView('lists'); });
+  els.awayGpsBtn.addEventListener('click', () => useThisSpotAsHome());
+  els.locAuto.addEventListener('change', (e) => {
+    if (e.target.checked) {
+      if (!state.location.home) { useThisSpotAsHome(); return; }
+      state.location.auto = true;
+      startGeoWatch();
+    } else {
+      state.location.auto = false;
+      stopGeoWatch();
+    }
+    saveState(true);
+    renderLocationSettings();
+  });
+  if (els.setHomeSpotBtn) els.setHomeSpotBtn.addEventListener('click', () => useThisSpotAsHome());
+  if (els.clearHomeSpotBtn) {
+    els.clearHomeSpotBtn.addEventListener('click', () => {
+      state.location.home = null;
+      state.location.auto = false;
+      stopGeoWatch();
+      saveState(true);
+      renderLocationSettings();
+      showToast('Home spot forgotten');
+    });
+  }
+  if (state.location.home && state.location.auto) startGeoWatch();
 
   // Event Listeners
   els.armBtn.addEventListener('click', () => armAudio(false));
@@ -1769,7 +2340,7 @@
     }
   }, { passive: true });
   // Tap backdrop outside bottom sheet to dismiss any open modal
-  [els.addTaskModal, els.syncModal, els.listsModal, els.statsModal, els.settingsModal].forEach((modal) => {
+  [els.addTaskModal, els.locationModal].forEach((modal) => {
     if (!modal) return;
     modal.addEventListener('click', (e) => {
       if (e.target === modal) modal.classList.add('hidden');
@@ -1784,6 +2355,7 @@
     const mm = String(rounded.getMinutes()).padStart(2, '0');
     if (els.newTaskName) els.newTaskName.value = '';
     if (els.newTaskTime) els.newTaskTime.value = `${hh}:${mm}`;
+    if (els.newTaskRepeat) els.newTaskRepeat.value = 'oneoff';
     els.addTaskModal.classList.remove('hidden');
     if (els.newTaskName) setTimeout(() => els.newTaskName.focus(), 60);
   }
@@ -1800,13 +2372,15 @@
       const name = (els.newTaskName ? els.newTaskName.value : '').trim();
       const time = (els.newTaskTime ? els.newTaskTime.value : '').trim();
       if (!name || !time) return;
+      const repeat = els.newTaskRepeat ? els.newTaskRepeat.value : 'oneoff';
       const prevFocus = pickFocusTask(new Date());
       state.tasks.push({
         id: 'task_' + Date.now() + Math.random().toString(36).slice(2, 5),
         name,
         emoji: '📌',
-        type: 'oneoff',
+        type: repeat,
         onlyDate: getAnchorDay(),
+        startDate: getAnchorDay(),
         time,
         hasTimer: false,
         updatedAt: Date.now()
@@ -1814,7 +2388,8 @@
       saveState();
       els.addTaskModal.classList.add('hidden');
       render();
-      showToast(`Added ${name} • ${time}`);
+      if (activeView === 'tasks') renderTaskManager();
+      showToast(repeat === 'oneoff' ? `Added ${name} • ${time}` : `Added ${name} • ${window.MindySchedule.label(repeat).toLowerCase()} at ${time}`);
       const nextFocus = pickFocusTask(new Date());
       if (nextFocus && (!prevFocus || nextFocus.id !== prevFocus.id)) {
         scheduleNextTaskSound(250);
@@ -1858,18 +2433,6 @@
     showToast('Testing chime, clock & soundscape');
   });
   els.focusTimerStop.addEventListener('click', stopFocusTimer);
-  els.settingsBtn.addEventListener('click', openSettings);
-  els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.add('hidden'));
-
-  if (els.syncHubBtn) {
-    els.syncHubBtn.addEventListener('click', () => {
-      renderSyncModal();
-      els.syncModal.classList.remove('hidden');
-    });
-  }
-  if (els.closeSyncBtn) {
-    els.closeSyncBtn.addEventListener('click', () => els.syncModal.classList.add('hidden'));
-  }
   if (els.signinGmailBtn) els.signinGmailBtn.addEventListener('click', () => signInPlatform('gmail'));
   if (els.fetchGmailBtn) els.fetchGmailBtn.addEventListener('click', () => fetchPlatformOne('gmail'));
   if (els.signinOutlookBtn) els.signinOutlookBtn.addEventListener('click', () => signInPlatform('outlook'));
@@ -1889,14 +2452,31 @@
     });
   }
 
-  if (els.listsBtn) {
-    els.listsBtn.addEventListener('click', () => {
-      renderGroceries();
-      els.listsModal.classList.remove('hidden');
-    });
+  els.listTabs.forEach((b) => b.addEventListener('click', () => setListTab(b.dataset.listTab)));
+  function submitListItem() {
+    const key = activeListKey[activeListTab];
+    if (!key) return;
+    if (addListItem(key, els.listNameInput.value, els.listNoteInput.value)) {
+      els.listNameInput.value = '';
+      els.listNoteInput.value = '';
+      renderLists();
+      els.listNameInput.focus();
+    }
   }
-  if (els.closeListsBtn) {
-    els.closeListsBtn.addEventListener('click', () => els.listsModal.classList.add('hidden'));
+  if (els.listAddBtn) {
+    els.listAddBtn.addEventListener('click', submitListItem);
+    [els.listNameInput, els.listNoteInput].forEach((inp) => inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submitListItem(); }
+    }));
+  }
+  if (els.listResetBtn) {
+    els.listResetBtn.addEventListener('click', () => {
+      const key = activeListKey[activeListTab];
+      listItems(key).forEach((i) => { if (i.done) { i.done = false; i.updatedAt = Date.now(); } });
+      saveState();
+      renderLists();
+      showToast('Unticked — ready for next time');
+    });
   }
   if (els.groceryAddBtn && els.groceryInput) {
     const addGroc = () => {
@@ -1927,18 +2507,9 @@
     });
   }
 
-  if (els.statsBtn) {
-    els.statsBtn.addEventListener('click', () => {
-      renderStatsModal();
-      els.statsModal.classList.remove('hidden');
-    });
-  }
-  if (els.closeStatsBtn) {
-    els.closeStatsBtn.addEventListener('click', () => els.statsModal.classList.add('hidden'));
-  }
-  document.querySelectorAll('.stats-tab').forEach((tab) => {
+  document.querySelectorAll('.stats-tab[data-period]').forEach((tab) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.stats-tab').forEach((t) => t.classList.remove('active'));
+      document.querySelectorAll('.stats-tab[data-period]').forEach((t) => t.classList.remove('active'));
       tab.classList.add('active');
       activeStatsPeriod = tab.dataset.period || 'week';
       renderStatsModal();
@@ -2019,7 +2590,11 @@
     for (const id of Object.keys(state.completions || {})) {
       state.unmarkedAt[id] = now;
     }
+    for (const id of Object.keys(state.skips || {})) {
+      state.unmarkedAt[id] = now;
+    }
     state.completions = {};
+    state.skips = {};
     state.snoozedUntil = {};
     state.alertedForCycle = {};
     state.nudgedForCycle = {};
@@ -2040,7 +2615,7 @@
     localStorage.removeItem(STORAGE_KEY);
     state = loadState();
     render();
-    els.settingsModal.classList.add('hidden');
+    showView('home');
     showToast('Factory reset complete');
   });
 

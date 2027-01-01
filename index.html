@@ -6,27 +6,30 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Mindy" />
-  <meta name="theme-color" content="#04060b" />
+  <meta name="theme-color" content="#0e1514" />
   <title>Mindy</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=38" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="./styles.css?v=40" />
 </head>
-<body data-state="calm">
+<body data-state="calm" data-view="home">
   <!-- iOS Safari requires one user tap to unlock Web Audio & SpeechSynthesis -->
   <div id="arm-overlay" class="arm-overlay">
     <div class="arm-card">
       <div class="arm-logo-wrap" aria-hidden="true">
         <div class="arm-logo-glow"></div>
         <svg class="arm-logo" viewBox="0 0 80 80" fill="none">
-          <rect width="80" height="80" rx="22" fill="#0d1424" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" />
-          <circle cx="40" cy="40" r="24" stroke="rgba(56,189,248,0.22)" stroke-width="4" />
+          <rect width="80" height="80" rx="22" fill="#151d1c" stroke="rgba(255,255,255,0.14)" stroke-width="1.5" />
+          <circle cx="40" cy="40" r="24" stroke="rgba(107,216,203,0.22)" stroke-width="4" />
           <path d="M40 16 A24 24 0 1 1 18.8 51.2" stroke="url(#mindyArc)" stroke-width="4.5" stroke-linecap="round" />
-          <path d="M30 41 L37 48 L52 32" stroke="#34d399" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M30 41 L37 48 L52 32" stroke="#9ef2e6" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
           <defs>
             <linearGradient id="mindyArc" x1="16" y1="16" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#38bdf8" />
-              <stop offset="1" stop-color="#34d399" />
+              <stop stop-color="#6bd8cb" />
+              <stop offset="1" stop-color="#9ef2e6" />
             </linearGradient>
           </defs>
         </svg>
@@ -34,11 +37,11 @@
       <h1>Mindy</h1>
       <p class="arm-tagline">Calm, always-on companion for your daily rhythm.</p>
       <div class="arm-features" aria-hidden="true">
-        <span class="arm-chip">3D Scenes</span>
-        <span class="arm-chip">Voice AI</span>
-        <span class="arm-chip">Soundscapes</span>
+        <span class="arm-chip">3D scenes</span>
+        <span class="arm-chip">Voice</span>
+        <span class="arm-chip">Sounds</span>
       </div>
-      <button id="arm-btn" class="btn-primary btn-cta">Start Mindy &amp; Arm Sound</button>
+      <button id="arm-btn" class="btn-primary btn-cta">Start Mindy</button>
       <span class="arm-hint">One tap unlocks iPhone audio &amp; voice replies</span>
     </div>
   </div>
@@ -47,7 +50,7 @@
   <div id="night-dimmer" class="night-dimmer hidden" aria-hidden="true"></div>
 
   <div class="app-shell">
-    <!-- Full-Width LED Matrix Marquee Ticker -->
+    <!-- LED ticker -->
     <div id="marquee-banner" class="marquee-banner state-calm" aria-live="polite">
       <div id="marquee-track" class="marquee-track">
         <span id="marquee-text-1" class="marquee-text"></span>
@@ -55,12 +58,35 @@
       </div>
     </div>
 
-    <!-- Main Adaptive Layout -->
-    <main class="main-grid">
-      <!-- Focus Column: Full-Width 3D Cinema Stage + Refined Focus Card -->
-      <section class="focus-column">
+    <div class="views">
+      <!-- ============ HOME ============ -->
+      <section id="view-home" class="view is-active" data-view="home" aria-label="Home">
+        <div class="home-top">
+          <button id="location-chip" class="loc-chip is-away" type="button" aria-haspopup="dialog">
+            <span class="loc-dot" aria-hidden="true"></span>
+            <span id="location-label">Not at home</span>
+          </button>
+          <button id="sound-pill" class="icon-btn" title="Mute / unmute" aria-label="Toggle sound" type="button"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.6a9 9 0 0 1 0 12.8"/></svg></button>
+        </div>
+
         <div class="scene-stage">
           <canvas id="task-scene-canvas" class="task-scene-canvas"></canvas>
+        </div>
+
+        <!-- Shown until the person marks themselves at home -->
+        <div id="away-card" class="away-card hidden">
+          <div class="away-head">
+            <span class="away-icon" aria-hidden="true"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg></span>
+            <div>
+              <h2 class="away-title">Are you home?</h2>
+              <p class="away-text">Your home tasks appear once you mark yourself at home.</p>
+            </div>
+          </div>
+          <button id="mark-home-btn" class="btn-done btn-block btn-lg" type="button">I'm home</button>
+          <div class="away-links">
+            <button id="away-carry-btn" class="btn-text" type="button">What to carry</button>
+            <button id="away-gps-btn" class="btn-text" type="button"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg> Notice when I'm home</button>
+          </div>
         </div>
 
         <div id="now-card" class="now-card state-calm">
@@ -76,8 +102,7 @@
                 <p id="now-subtitle" class="now-subtitle">08:00</p>
               </div>
             </div>
-            <!-- Compact Progress Ring inside Focus Card -->
-            <div class="progress-ring-wrap" title="Today's Progress">
+            <div class="progress-ring-wrap" title="Today's progress">
               <svg class="progress-ring" viewBox="0 0 48 48">
                 <circle class="progress-ring-bg" cx="24" cy="24" r="18" />
                 <circle id="progress-ring-fg" class="progress-ring-fg" cx="24" cy="24" r="18" />
@@ -86,20 +111,18 @@
             </div>
           </div>
 
-          <!-- Optional Focus Timer Bar -->
           <div id="focus-timer-bar" class="focus-timer-bar hidden">
             <span id="focus-timer-display" class="focus-timer-display">25:00</span>
             <button id="focus-timer-stop" class="btn-ghost btn-sm">Stop</button>
           </div>
 
-          <!-- Action Buttons (Hidden in Voice-First Mode) -->
           <div class="now-actions">
             <button id="now-done-btn" class="btn-done">✓ Done</button>
             <button id="now-snooze-btn" class="btn-snooze">+15m</button>
+            <button id="now-skip-btn" class="btn-snooze btn-skip" type="button" title="Skip this time">Skip</button>
             <button id="now-timer-btn" class="btn-timer hidden">▶ 25m</button>
           </div>
 
-          <!-- Integrated Mindy AI Strip (Only visible when Mic is Listening) -->
           <div id="voice-console" class="ai-strip hidden" aria-live="polite">
             <div class="ai-strip-row">
               <span class="ai-orb"></span>
@@ -108,99 +131,134 @@
             <div id="voice-heard" class="ai-heard-sub"></div>
           </div>
 
-          <!-- Ultra-slim Time-Drain Bar -->
           <div class="time-drain-track" aria-hidden="true">
             <div id="time-drain-fill" class="time-drain-fill" style="width: 100%"></div>
           </div>
         </div>
-      </section>
 
-      <!-- Frosted Glass Control Bar between Main Task and Today Dock -->
-      <div class="control-bar" role="toolbar" aria-label="Controls">
-        <button id="voice-pill" class="pill pill-muted" title="Toggle Voice AI" type="button">
-          <span id="voice-dot" class="dot"></span>
-          <svg class="ctrl-svg mic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="9" y="3" width="6" height="11" rx="3" />
-            <path d="M5 11a7 7 0 0 0 14 0" />
-            <path d="M12 18v3" />
-          </svg>
-          <span id="voice-label">Off</span>
-        </button>
-
-        <div class="control-bar-icons">
-          <button id="sound-pill" class="icon-btn" title="Mute / Unmute" aria-label="Toggle Sound" type="button">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M11 5 6 9H3v6h3l5 4V5z" />
-              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-              <path d="M18.8 5.6a9 9 0 0 1 0 12.8" />
-            </svg>
-          </button>
-          <button id="sync-hub-btn" class="icon-btn" title="Accounts &amp; Sync" aria-label="Accounts and Sync" type="button">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93" />
-              <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07L13 19.07" />
-            </svg>
-          </button>
-          <button id="lists-btn" class="icon-btn" title="Grocery &amp; Checklist" aria-label="Grocery &amp; Checklist" type="button">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="9" cy="20" r="1.5" />
-              <circle cx="17" cy="20" r="1.5" />
-              <path d="M3 4h2l2.4 10.5a2 2 0 0 0 2 1.5h7.8a2 2 0 0 0 2-1.5L21 7H6" />
-            </svg>
-          </button>
-          <button id="stats-btn" class="icon-btn" title="Calendar &amp; Activity Tracker" aria-label="Activity Stats" type="button">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="5" width="18" height="16" rx="3" />
-              <path d="M16 3v4M8 3v4M3 10h18" />
-            </svg>
-          </button>
-          <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings" type="button">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
-              <circle cx="4" cy="12" r="2" />
-              <circle cx="12" cy="10" r="2" />
-              <circle cx="20" cy="14" r="2" />
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- Single Merged Horizontal Dock (All tasks together) -->
-      <section class="lists-column">
-        <div class="tasks-card">
-          <div class="tasks-card-header">
-            <span class="tasks-card-title">Today</span>
-            <div class="tasks-header-right">
-              <span id="pending-pill" class="tasks-count-pill">0 next</span>
-              <button id="add-task-btn" class="btn-add-task" type="button" aria-label="Add Task">+ Add</button>
+        <section id="today-dock" class="lists-column">
+          <div class="tasks-card">
+            <div class="tasks-card-header">
+              <span class="tasks-card-title">Today</span>
+              <div class="tasks-header-right">
+                <span id="pending-pill" class="tasks-count-pill">0 next</span>
+                <button id="add-task-btn" class="btn-add-task" type="button" aria-label="Add task">+ Add</button>
+              </div>
             </div>
+            <div id="list-pending" class="task-list-horizontal"></div>
           </div>
-          <div id="list-pending" class="task-list-horizontal"></div>
+        </section>
+      </section>
+
+      <!-- ============ TASKS ============ -->
+      <section id="view-tasks" class="view" data-view="tasks" aria-label="Tasks">
+        <header class="view-head">
+          <div>
+            <h1 class="view-title">Tasks</h1>
+            <p id="tasks-summary" class="view-sub">Everything Mindy reminds you about</p>
+          </div>
+          <button id="tasks-add-btn" class="btn-done btn-sm btn-pill" type="button">+ Add</button>
+        </header>
+        <div class="view-scroll">
+          <div id="schedule-editor" class="task-groups"></div>
         </div>
       </section>
-    </main>
-  </div>
 
-  <!-- Connections & Sync Hub Modal -->
-  <div id="sync-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
-    <div class="modal-sheet stats-sheet">
-      <div class="modal-header">
-        <div class="modal-title-group">
-          <span class="modal-badge-icon badge-cyan" aria-hidden="true">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93" />
-              <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 1 0 7.07 7.07L13 19.07" />
-            </svg>
-          </span>
+      <!-- ============ LISTS ============ -->
+      <section id="view-lists" class="view" data-view="lists" aria-label="Lists">
+        <header class="view-head">
           <div>
-            <h2 id="sync-modal-title">Accounts &amp; Sync</h2>
-            <p class="modal-subtitle">Auto-pull meetings, interviews &amp; invites</p>
+            <h1 class="view-title">Lists</h1>
+            <p class="view-sub">Grocery, what to carry, where things live, important stuff</p>
+          </div>
+        </header>
+        <div class="view-scroll">
+                <div class="stats-tabs" role="tablist" aria-label="Lists">
+          <button class="stats-tab active" data-list-tab="grocery" type="button">Grocery</button>
+          <button class="stats-tab" data-list-tab="carry" type="button">Going out</button>
+          <button class="stats-tab" data-list-tab="kept" type="button">Kept at</button>
+          <button class="stats-tab" data-list-tab="important" type="button">Important</button>
+        </div>
+
+        <div id="list-pane-grocery" class="list-pane">
+          <div class="grocery-add-row">
+            <input type="text" id="grocery-input" class="text-input" placeholder="Add milk, eggs, or checklist item..." />
+            <button id="grocery-add-btn" class="btn-done btn-sm" type="button">Add</button>
+          </div>
+          <div id="grocery-list" class="task-list"></div>
+          <div class="modal-footer-actions">
+            <button id="grocery-clear-btn" class="btn-ghost" type="button">Clear Checked</button>
           </div>
         </div>
-        <button id="close-sync-btn" class="icon-btn icon-btn-sm" aria-label="Close" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <button id="sync-all-btn" class="btn-done btn-block" type="button">Fetch All Connected (One by One)</button>
+
+        <div id="list-pane-other" class="list-pane hidden">
+          <div id="list-subtabs" class="list-subtabs" role="group" aria-label="Which list"></div>
+          <p id="list-hint" class="setting-desc"></p>
+          <div class="list-add-grid">
+            <input type="text" id="list-name-input" class="text-input" maxlength="80" autocomplete="off" placeholder="Add…" />
+            <input type="text" id="list-note-input" class="text-input" maxlength="160" autocomplete="off" placeholder="Note" />
+            <button id="list-add-btn" class="btn-done btn-sm" type="button">Add</button>
+          </div>
+          <div id="list-suggest" class="list-suggest"></div>
+          <div id="list-items" class="task-list"></div>
+          <div class="modal-footer-actions">
+            <button id="list-reset-btn" class="btn-ghost hidden" type="button">Untick all</button>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <!-- ============ MORE ============ -->
+      <section id="view-more" class="view" data-view="more" aria-label="More">
+        <header class="view-head">
+          <div>
+            <h1 class="view-title">More</h1>
+            <p class="view-sub">Activity, accounts and settings</p>
+          </div>
+        </header>
+        <div class="seg" role="tablist" aria-label="More">
+          <button class="seg-btn active" data-more-tab="activity" type="button">Activity</button>
+          <button class="seg-btn" data-more-tab="sync" type="button">Accounts</button>
+          <button class="seg-btn" data-more-tab="settings" type="button">Settings</button>
+        </div>
+        <div class="view-scroll">
+          <div id="more-activity" class="more-pane">
+                <div class="stats-tabs">
+          <button class="stats-tab active" data-period="week" type="button">This Week</button>
+          <button class="stats-tab" data-period="month" type="button">This Month</button>
+          <button class="stats-tab" data-period="year" type="button">2027 Year</button>
+        </div>
+
+        <div class="stats-kpis">
+          <div class="kpi-card kpi-green">
+            <div id="kpi-total" class="kpi-val">0</div>
+            <div class="kpi-label">Tasks Done</div>
+          </div>
+          <div class="kpi-card kpi-cyan">
+            <div id="kpi-days" class="kpi-val">0</div>
+            <div class="kpi-label">Active Days</div>
+          </div>
+          <div class="kpi-card kpi-amber">
+            <div id="kpi-streak" class="kpi-val">0d</div>
+            <div class="kpi-label">Streak</div>
+          </div>
+        </div>
+
+        <div id="heatmap-section" class="group-card heatmap-section">
+          <div class="heatmap-header">
+            <span id="heatmap-title" class="modal-section-title">2027 Consistency</span>
+            <span class="heatmap-legend">Less <i class="hm-0"></i><i class="hm-1"></i><i class="hm-2"></i><i class="hm-3"></i> More</span>
+          </div>
+          <div id="heatmap-grid" class="heatmap-grid"></div>
+        </div>
+
+        <div class="section-block">
+          <h3 class="modal-section-title">Completions by Activity</h3>
+          <div id="stats-breakdown" class="stats-breakdown"></div>
+        </div>
+          </div>
+          <div id="more-sync" class="more-pane hidden">
+                <button id="sync-all-btn" class="btn-done btn-block" type="button">Fetch All Connected (One by One)</button>
         <div id="sync-status-line" class="status-banner">Sign in to each account, then tap Fetch to pull upcoming events.</div>
 
         <div class="platform-grid">
@@ -267,120 +325,9 @@
           <textarea id="sync-invite-paste" class="text-input text-area" rows="2" placeholder="Frontend Interview tomorrow at 2:30 PM on Google Meet..."></textarea>
           <button id="sync-invite-btn" class="btn-ghost btn-sm" type="button">Extract &amp; Add to Schedule</button>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Grocery, Shopping & Checklist Modal -->
-  <div id="lists-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="lists-modal-title">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <div class="modal-title-group">
-          <span class="modal-badge-icon badge-green" aria-hidden="true">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="9" cy="20" r="1.5" />
-              <circle cx="17" cy="20" r="1.5" />
-              <path d="M3 4h2l2.4 10.5a2 2 0 0 0 2 1.5h7.8a2 2 0 0 0 2-1.5L21 7H6" />
-            </svg>
-          </span>
-          <div>
-            <h2 id="lists-modal-title">Grocery &amp; Checklist</h2>
-            <p class="modal-subtitle">Say "add milk to grocery list" anytime</p>
           </div>
-        </div>
-        <button id="close-lists-btn" class="icon-btn icon-btn-sm" aria-label="Close" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="grocery-add-row">
-          <input type="text" id="grocery-input" class="text-input" placeholder="Add milk, eggs, or checklist item..." />
-          <button id="grocery-add-btn" class="btn-done btn-sm" type="button">Add</button>
-        </div>
-        <div id="grocery-list" class="task-list"></div>
-        <div class="modal-footer-actions">
-          <button id="grocery-clear-btn" class="btn-ghost" type="button">Clear Checked</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 2027 Activity Stats Modal -->
-  <div id="stats-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title">
-    <div class="modal-sheet stats-sheet">
-      <div class="modal-header">
-        <div class="modal-title-group">
-          <span class="modal-badge-icon badge-violet" aria-hidden="true">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="5" width="18" height="16" rx="3" />
-              <path d="M16 3v4M8 3v4M3 10h18" />
-            </svg>
-          </span>
-          <div>
-            <h2 id="stats-modal-title">Activity Tracker</h2>
-            <p class="modal-subtitle">Logs only what you complete each day</p>
-          </div>
-        </div>
-        <button id="close-stats-btn" class="icon-btn icon-btn-sm" aria-label="Close" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="stats-tabs">
-          <button class="stats-tab active" data-period="week" type="button">This Week</button>
-          <button class="stats-tab" data-period="month" type="button">This Month</button>
-          <button class="stats-tab" data-period="year" type="button">2027 Year</button>
-        </div>
-
-        <div class="stats-kpis">
-          <div class="kpi-card kpi-green">
-            <div id="kpi-total" class="kpi-val">0</div>
-            <div class="kpi-label">Tasks Done</div>
-          </div>
-          <div class="kpi-card kpi-cyan">
-            <div id="kpi-days" class="kpi-val">0</div>
-            <div class="kpi-label">Active Days</div>
-          </div>
-          <div class="kpi-card kpi-amber">
-            <div id="kpi-streak" class="kpi-val">0d</div>
-            <div class="kpi-label">Streak</div>
-          </div>
-        </div>
-
-        <div id="heatmap-section" class="group-card heatmap-section">
-          <div class="heatmap-header">
-            <span id="heatmap-title" class="modal-section-title">2027 Consistency</span>
-            <span class="heatmap-legend">Less <i class="hm-0"></i><i class="hm-1"></i><i class="hm-2"></i><i class="hm-3"></i> More</span>
-          </div>
-          <div id="heatmap-grid" class="heatmap-grid"></div>
-        </div>
-
-        <div class="section-block">
-          <h3 class="modal-section-title">Completions by Activity</h3>
-          <div id="stats-breakdown" class="stats-breakdown"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Settings Modal -->
-  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <div class="modal-title-group">
-          <span class="modal-badge-icon badge-amber" aria-hidden="true">
-            <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" />
-              <circle cx="4" cy="12" r="2" />
-              <circle cx="12" cy="10" r="2" />
-              <circle cx="20" cy="14" r="2" />
-            </svg>
-          </span>
-          <div>
-            <h2 id="settings-modal-title">Settings</h2>
-            <p class="modal-subtitle">Audio, quiet hours, sync &amp; schedule</p>
-          </div>
-        </div>
-        <button id="close-settings-btn" class="icon-btn icon-btn-sm" aria-label="Close" type="button">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="section-block">
+          <div id="more-settings" class="more-pane hidden">
+                <div class="section-block">
           <h3 class="modal-section-title">Audio &amp; Reminders</h3>
           <div class="group-card group-rows">
             <div class="setting-row">
@@ -456,13 +403,64 @@
         </div>
 
         <div class="section-block">
-          <h3 class="modal-section-title">Task Schedule Times</h3>
-          <div id="schedule-editor" class="schedule-editor"></div>
+          <h3 class="modal-section-title">Home location</h3>
+          <div class="group-card">
+            <div class="setting-title">Where is home?</div>
+            <div id="home-loc-status" class="setting-desc">Tasks show once you mark yourself at home.</div>
+            <div class="modal-footer-actions">
+              <button id="set-home-spot-btn" class="btn-ghost btn-sm" type="button">Use this spot as home</button>
+              <button id="clear-home-spot-btn" class="btn-ghost btn-sm" type="button">Forget home spot</button>
+            </div>
+          </div>
         </div>
 
         <div class="modal-footer-actions">
           <button id="reset-today-btn" class="btn-ghost" type="button">Reset Today</button>
           <button id="reset-all-btn" class="btn-danger-ghost" type="button">Factory Reset</button>
+        </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ============ BOTTOM NAVIGATION ============ -->
+    <nav class="bottom-nav" aria-label="Main">
+      <button class="nav-btn is-active" data-nav="home" type="button" aria-current="page"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg><span>Home</span></button>
+      <button class="nav-btn" data-nav="tasks" type="button"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L7 5"/><path d="m3.5 12 1.2 1.2L7 11"/><path d="m3.5 18 1.2 1.2L7 17"/></svg><span>Tasks</span></button>
+      <button id="voice-pill" class="nav-voice pill pill-muted" title="Talk to Mindy" type="button" aria-label="Voice">
+        <span id="voice-dot" class="dot" aria-hidden="true"></span>
+        <svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+        <span id="voice-label" class="nav-voice-label">Off</span>
+      </button>
+      <button class="nav-btn" data-nav="lists" type="button"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Lists</span></button>
+      <button class="nav-btn" data-nav="more" type="button"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button>
+    </nav>
+  </div>
+
+  <!-- Where are you? -->
+  <div id="location-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="location-modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-badge-icon badge-green" aria-hidden="true"><svg class="ctrl-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></span>
+          <div>
+            <h2 id="location-modal-title">Where are you?</h2>
+            <p id="location-modal-sub" class="modal-subtitle">Home tasks show only when you're at home</p>
+          </div>
+        </div>
+        <button id="close-location-btn" class="icon-btn icon-btn-sm" aria-label="Close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <button id="loc-home-btn" class="btn-done btn-block btn-lg" type="button">I'm home</button>
+        <button id="loc-out-btn" class="btn-ghost btn-block btn-lg" type="button">I'm heading out</button>
+        <div class="group-card">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Notice when I'm home</div>
+              <div id="loc-auto-desc" class="setting-desc">Uses your location on this phone only. Nothing is sent anywhere.</div>
+            </div>
+            <input type="checkbox" id="loc-auto" class="toggle" />
+          </div>
         </div>
       </div>
     </div>
@@ -495,6 +493,17 @@
             <label for="new-task-time" class="field-label">Time</label>
             <input type="time" id="new-task-time" class="text-input time-input" required />
           </div>
+          <div class="setting-col">
+            <label for="new-task-repeat" class="field-label">Repeats</label>
+            <select id="new-task-repeat" class="text-input select-input">
+              <option value="oneoff">Just once</option>
+              <option value="daily">Every day</option>
+              <option value="weekly">Every week (same weekday as today)</option>
+              <option value="monthly">Every month (same date as today)</option>
+              <option value="quarterly">Every 3 months (same date)</option>
+              <option value="yearly">Every year (same date)</option>
+            </select>
+          </div>
           <button id="save-task-btn" class="btn-done btn-block" type="submit">Save</button>
         </form>
       </div>
@@ -504,8 +513,9 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./motion.js?v=38"></script>
-  <script src="./soundscape.js?v=38"></script>
-  <script src="./app.js?v=38"></script>
+  <script type="module" src="./motion.js?v=40"></script>
+  <script src="./soundscape.js?v=40"></script>
+  <script src="./schedule.js?v=40"></script>
+  <script src="./app.js?v=40"></script>
 </body>
 </html>

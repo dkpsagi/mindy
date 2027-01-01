@@ -138,7 +138,10 @@
         historyLog: Array.isArray(parsed.historyLog) ? parsed.historyLog : [],
         groceries: Array.isArray(parsed.groceries) ? parsed.groceries : [],
         deletedTaskIds: parsed.deletedTaskIds && typeof parsed.deletedTaskIds === 'object' ? parsed.deletedTaskIds : {},
-        deletedGroceryIds: parsed.deletedGroceryIds && typeof parsed.deletedGroceryIds === 'object' ? parsed.deletedGroceryIds : {}
+        deletedGroceryIds: parsed.deletedGroceryIds && typeof parsed.deletedGroceryIds === 'object' ? parsed.deletedGroceryIds : {},
+        skips: parsed.skips && typeof parsed.skips === 'object' ? parsed.skips : {},
+        lists: parsed.lists && typeof parsed.lists === 'object' ? parsed.lists : {},
+        deletedListItemIds: parsed.deletedListItemIds && typeof parsed.deletedListItemIds === 'object' ? parsed.deletedListItemIds : {}
       };
     } catch {
       return structuredClone(DEFAULT_STATE);
@@ -155,7 +158,10 @@
       historyLog: state.historyLog,
       groceries: state.groceries,
       deletedTaskIds: state.deletedTaskIds,
-      deletedGroceryIds: state.deletedGroceryIds
+      deletedGroceryIds: state.deletedGroceryIds,
+      skips: state.skips || {},
+      lists: state.lists || {},
+      deletedListItemIds: state.deletedListItemIds || {}
     };
   }
 
@@ -171,6 +177,9 @@
     state.groceries = Array.isArray(remote.groceries) ? remote.groceries : [];
     state.deletedTaskIds = remote.deletedTaskIds && typeof remote.deletedTaskIds === 'object' ? remote.deletedTaskIds : {};
     state.deletedGroceryIds = remote.deletedGroceryIds && typeof remote.deletedGroceryIds === 'object' ? remote.deletedGroceryIds : {};
+    state.skips = remote.skips && typeof remote.skips === 'object' ? remote.skips : {};
+    state.lists = remote.lists && typeof remote.lists === 'object' ? remote.lists : {};
+    state.deletedListItemIds = remote.deletedListItemIds && typeof remote.deletedListItemIds === 'object' ? remote.deletedListItemIds : {};
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
@@ -251,15 +260,13 @@
   }
 
   function isTaskVisibleToday(task) {
-    const today = getAnchorDay();
-    if (task.type === 'oneoff') {
-      return !state.completions[task.id] || state.completions[task.id] === today;
-    }
-    return true;
+    return window.MindySchedule.isVisible(task, state, getAnchorDay());
   }
 
+  // Done or skipped today
   function isTaskDone(task) {
-    return state.completions[task.id] === getAnchorDay();
+    const today = getAnchorDay();
+    return state.completions[task.id] === today || window.MindySchedule.isSkippedToday(task, state, today);
   }
 
   function toggleTaskDone(taskId) {
@@ -269,6 +276,7 @@
     const nowTs = Date.now();
     if (isTaskDone(task)) {
       delete state.completions[taskId];
+      if (state.skips) delete state.skips[taskId];
       state.unmarkedAt[taskId] = nowTs;
       state.historyLog = (state.historyLog || []).filter((e) => !(e.date === today && e.taskId === taskId));
       showToast(`Reopened "${task.name}"`);
@@ -436,12 +444,15 @@
     const name = els.taskName.value.trim();
     const time = els.taskTime.value.trim();
     if (!name || !time) return;
+    const repeatEl = document.getElementById('l-task-repeat');
+    const repeat = repeatEl ? repeatEl.value : 'oneoff';
     state.tasks.push({
       id: 'task_' + Date.now() + Math.random().toString(36).slice(2, 5),
       name,
       emoji: activeEmoji,
-      type: 'oneoff',
+      type: repeat,
       onlyDate: getAnchorDay(),
+      startDate: getAnchorDay(),
       time,
       hasTimer: false,
       updatedAt: Date.now()

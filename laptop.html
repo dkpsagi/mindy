@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#04060b" />
   <title>Mindy — Laptop Dashboard</title>
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="stylesheet" href="./laptop.css?v=38" />
+  <link rel="stylesheet" href="./laptop.css?v=40" />
 </head>
 <body>
   <div class="desktop-shell">
@@ -64,6 +64,17 @@
               <div class="field">
                 <label for="l-task-time">Time</label>
                 <input id="l-task-time" class="input time-input" type="time" required />
+              </div>
+              <div class="field">
+                <label for="l-task-repeat">Repeats</label>
+                <select id="l-task-repeat" class="input">
+                  <option value="oneoff">Just once</option>
+                  <option value="daily">Every day</option>
+                  <option value="weekly">Every week</option>
+                  <option value="monthly">Every month</option>
+                  <option value="quarterly">Every 3 months</option>
+                  <option value="yearly">Every year</option>
+                </select>
               </div>
             </div>
 
@@ -210,6 +221,7 @@
   <!-- Toast Notification -->
   <div id="l-toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="./laptop.js?v=38"></script>
+  <script src="./schedule.js?v=40"></script>
+  <script src="./laptop.js?v=40"></script>
 </body>
 </html>
